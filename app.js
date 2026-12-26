@@ -164,299 +164,400 @@ function verdict(site) {
     text: '노동청에서 임금으로 인정받기 어려울 수 있습니다. 금액과 지급일을 문자로 꼭 확인받아 두세요. 못 받으면 지급명령 같은 민사 절차를 검토합니다.' };
 }
 
+// ---------- 금액 표시 ----------
+// 화면과 문자에는 "30만원"처럼 읽기 쉬운 표기를, 제출용 문서에는 "300,000원" 표기를 쓴다.
+function kor(n) {
+  n = Math.round(n || 0);
+  const sign = n < 0 ? '-' : ''; n = Math.abs(n);
+  const man = Math.floor(n / 10000); const rest = n % 10000;
+  if (!man) return `${sign}${rest.toLocaleString('ko-KR')}원`;
+  return `${sign}${man.toLocaleString('ko-KR')}만${rest ? ' ' + rest.toLocaleString('ko-KR') : ''}원`;
+}
+const manVal = (v) => Math.round(num(v) * 10000);
+const manStr = (n) => (n ? String(n / 10000) : '');
+const answered = (s) => QUESTIONS.every((x) => s.q?.[x.key]);
+
 // ---------- 확인 문자 ----------
 const meName = () => S.me.name || '○○○';
 function msgAgree(site) {
   const pay = site.payType === 'daily'
-    ? `일당 ${won(site.dailyRate)}${site.nightRate ? `, 야간 작업은 하루 ${won(site.nightRate)} 추가` : ''}`
-    : `공사 금액 ${won(site.lump)}`;
-  const when = site.payDate ? `${kdate(site.payDate)}` : (site.payNote || '작업 끝나는 날');
+    ? `일당 ${kor(site.dailyRate)}${site.nightRate ? `, 야간 작업은 하루 ${kor(site.nightRate)} 추가` : ''}`
+    : `공사 금액 ${kor(site.lump)}`;
+  const when = site.payDate ? `${kdate(site.payDate)}` : (site.payNote || '');
+  const settle = when ? `, 정산은 ${when}로 알고 가겠습니다.` : '로 알고 가겠습니다. 정산일도 알려 주세요.';
   const mat = site.q?.mat === 'me' ? '\n자재비는 영수증대로 따로 정산 부탁드립니다.' : '';
-  return `${site.boss.name || ''}님, ${meName()}입니다.\n${site.startDate ? kdate(site.startDate) + '부터 ' : ''}${site.name} 현장${site.address ? `(${site.address})` : ''} 작업 확인드립니다.\n${pay}, 정산은 ${when}로 알고 가겠습니다.${mat}\n맞으면 답장 한 번 부탁드립니다.`;
+  return `${site.boss.name}님, ${meName()}입니다.\n${site.name} 현장 작업 확인드립니다.\n${pay}${settle}${mat}\n맞으면 답장 한 번 부탁드립니다.`;
 }
 function msgDay(site, day) {
-  const night = day.night ? ', 야간 작업 포함' : '';
   const time = day.inAt && day.outAt ? ` (${hm(day.inAt)}~${hm(day.outAt)})` : '';
-  return `${site.boss.name || ''}님, ${meName()}입니다.\n오늘 ${kdate(day.date)} ${site.name} 현장 ${day.gongsu}공수${night} 작업 마쳤습니다${time}.${day.memo ? `\n작업: ${day.memo}` : ''}\n확인 부탁드립니다.`;
+  return `${site.boss.name}님, ${meName()}입니다.\n오늘 ${kdate(day.date)} ${site.name} 현장 ${day.gongsu}공수${day.night ? ', 야간 작업 포함' : ''} 마쳤습니다${time}.${day.memo ? `\n작업: ${day.memo}` : ''}\n확인 부탁드립니다.`;
 }
 function msgUnpaid(site) {
   const c = calc(site);
-  const range = c.days.length ? `${kdate(c.days[0].date)}~${kdate(c.last)}` : '';
-  const lines = [];
-  if (c.daily) lines.push(`인건비: ${c.gongsu}공수 × ${won(site.dailyRate)} = ${won(c.baseLabor)}`);
-  else lines.push(`공사 금액: ${won(c.baseLabor)}`);
-  if (c.nightLabor) lines.push(`야간: ${c.nights}일 × ${won(site.nightRate)} = ${won(c.nightLabor)}`);
-  if (c.daily && c.spent) lines.push(`제가 낸 자재비·경비: ${won(c.spent)}`);
-  if (c.received) lines.push(`받은 돈: ${won(c.received)}`);
-  return `${site.boss.name || ''}님, ${meName()}입니다.\n${site.name} 현장 ${range} 정산 내역입니다.\n${lines.join('\n')}\n남은 금액: ${won(c.remain)}\n언제 정산 가능하신지 답장 부탁드립니다.`;
+  const range = c.days.length ? ` ${kdate(c.days[0].date)}~${kdate(c.last)}` : '';
+  const lines = [c.daily ? `인건비: ${c.gongsu}공수 × ${kor(site.dailyRate)} = ${kor(c.baseLabor)}` : `공사 금액: ${kor(c.baseLabor)}`];
+  if (c.nightLabor) lines.push(`야간: ${c.nights}일 × ${kor(site.nightRate)} = ${kor(c.nightLabor)}`);
+  if (c.daily && c.spent) lines.push(`제가 낸 자재비·경비: ${kor(c.spent)}`);
+  if (c.received) lines.push(`받은 돈: ${kor(c.received)}`);
+  return `${site.boss.name}님, ${meName()}입니다.\n${site.name} 현장${range} 정산 내역입니다.\n${lines.join('\n')}\n남은 금액: ${kor(c.remain)}\n언제 정산 가능하신지 답장 부탁드립니다.`;
 }
-const MSG = { agree: ['약정 확인', (s) => msgAgree(s)], day: ['당일 작업 확인', (s, d) => msgDay(s, d)], unpaid: ['정산 요청', (s) => msgUnpaid(s)] };
+const MSG = {
+  agree: { label: '돈 약속 확인', title: (s) => `${s.boss.name}님께\n이렇게 확인받을게요`, make: msgAgree },
+  day: { label: '당일 작업 확인', title: (s) => `${s.boss.name}님께\n오늘 일한 걸 알릴게요`, make: msgDay },
+  unpaid: { label: '정산 요청', title: (s) => `${s.boss.name}님께\n정산을 요청할게요`, make: msgUnpaid },
+};
 
-function msgBox(site, type, dayId) {
-  const day = dayId ? S.days.find((d) => d.id === dayId) : null;
-  const text = MSG[type][1](site, day);
-  const sent = (site.msgs || []).filter((m) => m.type === type && (m.dayId || '') === (dayId || ''));
-  return `<div class="msg" id="msg-${type}">${esc(text)}</div>
-    ${sent.length ? `<p class="small muted">보낸 기록: ${sent.map((m) => kstamp(m.at)).join(', ')}</p>` : ''}
-    <button class="btn" data-act="send" data-site="${site.id}" data-type="${type}" data-day="${dayId || ''}">문자로 보내기</button>
-    <div class="row">
-      <button class="btn plain sm" data-act="share" data-site="${site.id}" data-type="${type}" data-day="${dayId || ''}">카톡 등으로 보내기</button>
-      <button class="btn plain sm" data-act="copy" data-site="${site.id}" data-type="${type}" data-day="${dayId || ''}">글자 복사</button>
-    </div>
-    <p class="small muted">답장이 오면 그 화면을 캡처해서 아래 '증거 사진'에 넣어 두세요. 상대의 답장이 가장 강한 증거입니다.</p>`;
-}
-async function logMsg(site, type, dayId, text, via) {
-  (site.msgs ||= []).push({ type, dayId: dayId || '', at: new Date().toISOString(), text, via });
-  await save();
-}
-
-// ---------- 화면 ----------
+// ---------- 화면 틀 ----------
 const app = () => $('#app');
-function setView(html) { app().innerHTML = html; window.scrollTo(0, 0); hydratePhotos(); }
+function page({ back = true, title = '', sub = '', body = '', right = '' }) {
+  app().innerHTML = `<header class="bar no-print">${back ? '<button class="back" data-act="back" aria-label="뒤로">‹</button>' : '<span class="logo">일기록</span>'}${right}</header>
+    <section class="wrap">${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<p class="sub">${sub}</p>` : ''}${body}</section>`;
+  window.scrollTo(0, 0); hydratePhotos();
+  const first = $('[autofocus]'); if (first) first.focus();
+}
+const cta = (inner) => `<div class="cta no-print">${inner}</div>`;
+const go = (hash) => { location.hash = hash; };
+const swap = (hash) => { location.replace(hash); };
+const chip = (name, value, label, cur) => `<label><input type="radio" name="${name}" value="${value}" ${String(cur) === String(value) ? 'checked' : ''}>${esc(label)}</label>`;
+const manInput = (name, value, extra = '') => `<div class="amt"><input type="text" name="${name}" value="${esc(value)}" inputmode="decimal" data-man autocomplete="off" ${extra}><span>만원</span></div><p class="readout"></p>`;
 
+function sheet(html) {
+  closeSheet();
+  const el = document.createElement('div');
+  el.className = 'sheet no-print';
+  el.innerHTML = `<div class="sheet-bg" data-act="closesheet"></div><div class="sheet-body">${html}</div>`;
+  document.body.append(el);
+}
+function closeSheet() { document.querySelectorAll('.sheet').forEach((e) => e.remove()); }
+
+// 현장에서 지금 해야 할 일 하나를 고른다.
+function nextTask(s, c) {
+  const msgs = s.msgs || [];
+  if (!msgs.some((m) => m.type === 'agree')) return { title: '돈 약속을 문자로 확인받으세요', text: '상대의 답장이 가장 강한 증거예요.', btn: '확인 문자 보내기', href: `#/send/${s.id}/agree` };
+  const i = msgs.findIndex((m) => !m.reply && m.asked !== ymd());
+  if (i >= 0) return { title: `${MSG[msgs[i].type].label} 문자, 답장 받으셨나요?`, text: '답장 화면을 캡처해서 넣어 두세요.', btn: '답장 캡처 넣기', act: `data-act="reply" data-site="${s.id}" data-i="${i}"`, later: `data-act="later" data-site="${s.id}" data-i="${i}"` };
+  const od = overdue(s, c);
+  if (od !== null) return { bad: true, title: `받기로 한 날이 ${od}일 지났어요`, text: `남은 돈 ${kor(c.remain)}`, btn: '정산 요청 보내기', href: `#/send/${s.id}/unpaid` };
+  if (!answered(s)) return { title: '일하는 방식 4가지만 알려주세요', text: '못 받았을 때 어디에 신고할지 알려드려요. 1분이면 돼요.', btn: '답하기', href: `#/q/${s.id}/0` };
+  return null;
+}
+const taskCard = (t) => (t ? `<div class="task ${t.bad ? 'bad' : ''}"><b>${esc(t.title)}</b><span>${esc(t.text)}</span>
+  ${t.href ? `<a class="btn" href="${t.href}">${t.btn}</a>` : `<button class="btn" ${t.act}>${t.btn}</button>`}
+  ${t.later ? `<button class="textbtn" ${t.later}>아직 안 왔어요</button>` : ''}</div>` : '');
+
+// ---------- 첫 화면 ----------
 function viewHome() {
   const today = ymd();
   const active = S.sites.filter((s) => !s.done);
   const closed = S.sites.filter((s) => s.done);
-  let html = '';
-  if (!S.me.name) html += `<div class="banner warn">처음이시면 <a href="#/settings">설정에서 이름</a>을 먼저 적어 주세요. 확인 문자에 들어갑니다.</div>`;
-
-  for (const s of S.sites) {
-    const c = calc(s); const od = overdue(s, c);
-    if (od !== null) html += `<div class="banner bad">${esc(s.name)}: 지급일이 ${od}일 지났습니다. 남은 돈 ${won(c.remain)}. <a href="#/site/${s.id}">정산 요청 보내기</a></div>`;
+  const settings = '<a href="#/settings">설정</a>';
+  if (!S.sites.length) {
+    return page({ back: false, right: settings, title: '일한 날을 남겨 두면\n못 받은 돈을 지킬 수 있어요',
+      sub: '출근·퇴근 버튼만 누르세요. 증거는 알아서 모아 드려요.',
+      body: cta('<a class="btn" href="#/new">첫 현장 등록하기</a>') });
   }
-
-  if (!active.length) {
-    html += `<div class="card"><h3>진행 중인 현장이 없습니다</h3><p class="muted">일을 받으면 먼저 현장을 등록하고, 일당과 지급일을 문자로 확인받으세요.</p></div>`;
-  }
+  // 오늘 기록이 있는 현장, 최근에 일한 현장 순으로 보여 준다.
+  const lastOf = (s) => S.days.filter((d) => d.siteId === s.id).map((d) => d.date).sort().pop() || '';
+  active.sort((a, b) => lastOf(b).localeCompare(lastOf(a)));
+  let body = '';
   for (const s of active) {
+    const c = calc(s); const od = overdue(s, c);
     const day = S.days.find((d) => d.siteId === s.id && d.date === today);
     let action;
     if (!day) action = `<button class="btn big" data-act="checkin" data-site="${s.id}">출근</button>`;
-    else if (!day.outAt) action = `<p>출근 ${hm(day.inAt)}</p><button class="btn big out" data-act="checkout" data-day="${day.id}">퇴근</button>`;
-    else action = `<p>오늘 ${hm(day.inAt)}~${hm(day.outAt)}, ${day.gongsu}공수 기록됨</p><a class="btn ghost" href="#/day/${day.id}">오늘 기록 보기</a>`;
-    const c = calc(s);
-    html += `<div class="card">
-      <div class="between"><h3>${esc(s.name)}</h3><a href="#/site/${s.id}">자세히</a></div>
-      <p class="muted small">${esc(s.boss.name || '')} · ${c.gongsu}공수 · 남은 돈 ${won(Math.max(c.remain, 0))}</p>
-      ${s.msgs?.some((m) => m.type === 'agree') ? '' : `<div class="banner warn small">아직 약정 확인 문자를 보내지 않았습니다. <a href="#/site/${s.id}">지금 보내기</a></div>`}
-      ${action}
-    </div>`;
+    else if (!day.outAt) action = `<p class="dim">오늘 ${hm(day.inAt)} 출근</p><button class="btn big dark" data-act="checkout" data-day="${day.id}">퇴근</button>`;
+    else action = `<div class="note ok">오늘 ${day.gongsu}공수 기록 끝 <small>${hm(day.inAt)}~${hm(day.outAt)}</small></div>`;
+    const agreed = (s.msgs || []).some((m) => m.type === 'agree');
+    body += `<div class="card">
+      <a href="#/site/${s.id}" class="between" style="color:inherit"><h3>${esc(s.name)}</h3><span class="dim">자세히 ›</span></a>
+      <p class="dim" style="margin:4px 0 14px">${esc(s.boss.name)} · 받을 돈 ${kor(Math.max(c.remain, 0))}</p>
+      ${od !== null ? `<a class="note bad" style="display:block" href="#/send/${s.id}/unpaid">받기로 한 날이 ${od}일 지났어요 ›</a>` : ''}
+      ${!agreed ? `<a class="note warn" style="display:block" href="#/send/${s.id}/agree">돈 약속 확인 문자를 아직 안 보냈어요 ›</a>` : ''}
+      ${action}</div>`;
   }
-  html += `<a class="btn ghost" href="#/site/new">+ 새 현장 등록</a>`;
+  if (!active.length) body += '<p class="sub">진행 중인 현장이 없어요.</p>';
+  body += '<a class="textbtn" href="#/new">+ 새 현장 등록</a>';
   if (closed.length) {
-    html += `<h2>끝난 현장</h2><div class="card list">${closed.map((s) => {
+    body += `<h2>끝난 현장</h2><div class="rows">${closed.map((s) => {
       const c = calc(s);
-      return `<a class="item" href="#/site/${s.id}"><div class="between"><b>${esc(s.name)}</b><span class="tag ${c.remain > 0 ? 'bad' : 'ok'}">${c.remain > 0 ? '미수 ' + won(c.remain) : '정산 완료'}</span></div></a>`;
+      return `<a href="#/site/${s.id}"><span>${esc(s.name)}</span><span class="r" style="${c.remain > 0 ? 'color:var(--red)' : ''}">${c.remain > 0 ? '못 받은 돈 ' + kor(c.remain) : '정산 끝'}</span></a>`;
     }).join('')}</div>`;
   }
-  setView(html);
+  page({ back: false, right: settings, body });
 }
 
-const radio = (name, value, label, cur) => `<label><input type="radio" name="${name}" value="${value}" ${cur === value ? 'checked' : ''} required>${esc(label)}</label>`;
-
-function viewSiteForm(id) {
-  const s = id ? siteOf(id) : { boss: {}, q: {}, payType: 'daily', startDate: ymd() };
-  if (!s) return viewHome();
-  setView(`<h1>${id ? '현장 정보 고치기' : '새 현장 등록'}</h1>
-  <form data-form="site" data-id="${id || ''}">
-    <label>현장 이름<span class="hint">예: 행복동 식당</span><input type="text" name="name" value="${esc(s.name)}" required></label>
-    <label>현장 주소<input type="text" name="address" value="${esc(s.address)}"></label>
-    <label>일 시작하는 날<input type="date" name="startDate" value="${esc(s.startDate)}"></label>
-
-    <h2>일을 준 사람</h2>
-    <p class="muted small">나를 부르고, 돈을 주기로 한 사람입니다. 못 받았을 때 신고 상대가 됩니다.</p>
-    <label>이름<span class="hint">별명 말고 실제 이름</span><input type="text" name="bossName" value="${esc(s.boss.name)}" required></label>
-    <label>전화번호<input type="tel" name="bossPhone" value="${esc(s.boss.phone)}" inputmode="tel"></label>
-    <label>상호·사업자등록번호<span class="hint">명함이나 견적서에 있으면 적어 두세요</span><input type="text" name="bossCompany" value="${esc(s.boss.company)}"></label>
-    <label>현장에서 지시하는 사람<span class="hint">일 준 사람과 다르면 적으세요</span><input type="text" name="director" value="${esc(s.director)}"></label>
-    <label>가게 주인(건축주)<input type="text" name="owner" value="${esc(s.owner)}"></label>
-    <label>일 준 사람 위의 업체<span class="hint">인테리어 업체가 따로 있으면</span><input type="text" name="upper" value="${esc(s.upper)}"></label>
-
-    <h2>돈 약속</h2>
-    <fieldset><legend>어떻게 받기로 했습니까?</legend><div class="choices">
-      ${radio('payType', 'daily', '일당으로 (일한 날만큼)', s.payType)}
-      ${radio('payType', 'lump', '공사 전체 얼마로', s.payType)}
-    </div></fieldset>
-    <label>일당 (원)<input type="text" name="dailyRate" value="${esc(s.dailyRate || '')}" inputmode="numeric" placeholder="300000"></label>
-    <label>야간 작업 하루 추가 (원)<span class="hint">정했으면 적으세요</span><input type="text" name="nightRate" value="${esc(s.nightRate || '')}" inputmode="numeric"></label>
-    <label>공사 전체 금액 (원)<span class="hint">전체 금액으로 받기로 한 경우만</span><input type="text" name="lump" value="${esc(s.lump || '')}" inputmode="numeric"></label>
-    <label>돈 받기로 한 날<span class="hint">날짜가 정해졌으면 고르세요. 지나면 알려 드립니다.</span><input type="date" name="payDate" value="${esc(s.payDate)}"></label>
-    <label>날짜가 안 정해졌으면<span class="hint">예: 작업 끝나는 날, 매주 금요일</span><input type="text" name="payNote" value="${esc(s.payNote)}"></label>
-
-    <h2>일하는 방식</h2>
-    <p class="muted small">못 받았을 때 임금으로 다툴지 공사대금으로 다툴지 가르는 질문입니다.</p>
-    ${QUESTIONS.map((x) => `<fieldset><legend>${x.q}</legend><div class="choices">${x.a.map(([v, l]) => radio('q_' + x.key, v, l, s.q[x.key])).join('')}</div></fieldset>`).join('')}
-
-    <button class="btn" type="submit">저장</button>
-    <a class="btn plain" href="${id ? '#/site/' + id : '#/'}">취소</a>
-  </form>`);
+// ---------- 현장 등록: 한 화면에 질문 하나 ----------
+let draft = null;
+const NEW_STEPS = ['me', 'name', 'boss', 'pay', 'when'];
+function viewNew(step) {
+  if (!step) { draft = { boss: {}, payType: 'daily' }; step = S.me.name ? 'name' : 'me'; return swap(`#/new/${step}`); }
+  if (!draft) return swap('#/new');
+  const form = (inner, btn = '다음') => `<form data-form="new" data-step="${step}">${inner}${cta(`<button class="btn" type="submit">${btn}</button>`)}</form>`;
+  if (step === 'me') return page({ title: '성함이 어떻게 되세요?', sub: '확인 문자 첫 줄에 들어가요.',
+    body: form(`<input type="text" name="me" value="${esc(S.me.name)}" placeholder="이름" autocomplete="name" autofocus required>`) });
+  if (step === 'name') return page({ title: '어느 현장인가요?', sub: '나중에 알아보기 쉬운 이름이면 돼요.',
+    body: form(`<input type="text" name="name" value="${esc(draft.name)}" placeholder="예: 행복동 식당" autofocus required>`) });
+  if (step === 'boss') return page({ title: '누가 일을 주셨나요?', sub: '나를 부르고 돈을 주기로 한 사람이에요.',
+    body: form(`<label class="f">이름 (별명 말고 실제 이름)<input type="text" name="bossName" value="${esc(draft.boss.name)}" placeholder="예: 김영수" autofocus required></label>
+      <label class="f">전화번호<input type="tel" name="bossPhone" value="${esc(draft.boss.phone)}" placeholder="010-0000-0000" inputmode="tel"></label>`) });
+  if (step === 'pay') return page({ title: '얼마 받기로 하셨나요?',
+    body: form(`<div class="chips">${chip('payType', 'daily', '하루 일당', draft.payType)}${chip('payType', 'lump', '공사 전체 금액', draft.payType)}</div>
+      <div class="only-daily">
+        <div class="chips">${[20, 25, 30, 35].map((v) => `<button type="button" class="chip" data-act="setman" data-name="dailyRate" data-v="${v}">${v}만</button>`).join('')}</div>
+        <label class="f">하루 일당${manInput('dailyRate', manStr(draft.dailyRate))}</label>
+      </div>
+      <div class="only-lump"><label class="f">공사 전체 금액${manInput('lump', manStr(draft.lump))}</label></div>`) });
+  if (step === 'when') return page({ title: '언제 받기로 하셨나요?', sub: '날짜가 지나면 알려 드려요.',
+    body: form(`<div class="chips col">
+        ${chip('when', 'end', '일 끝나는 날', draft.when || 'end')}
+        ${chip('when', 'date', '날짜를 정했어요', draft.when)}
+        ${chip('when', 'none', '아직 안 정했어요', draft.when)}
+      </div>
+      <div class="only-date"><label class="f">받기로 한 날<input type="date" name="payDate" value="${esc(draft.payDate || '')}"></label></div>`, '등록하기') });
+  swap('#/new');
 }
 
+// ---------- 문자 보내기 ----------
+function viewSend(siteId, type, dayId, flow) {
+  const s = siteOf(siteId); const def = MSG[type];
+  if (!s || !def) return swap('#/');
+  const day = dayId && dayId !== '-' ? S.days.find((d) => d.id === dayId) : null;
+  const next = flow === 'out' ? `#/done/${dayId}` : `#/site/${s.id}`;
+  const via = { sms: '문자로 보내기', share: '카톡으로 보내기', copy: '글자 복사하기' }[s.channel] || '보내기';
+  page({ title: def.title(s), sub: '고치고 싶으면 아래 글을 눌러 바로 고치세요.',
+    body: `<textarea id="msgtext" class="msg" rows="7">${esc(def.make(s, day))}</textarea>
+      <p class="dim small">답장이 오면 그 화면을 캡처해 두세요. 앱이 다시 물어볼게요.</p>
+      ${cta(`<button class="btn" data-act="send" data-site="${s.id}" data-type="${type}" data-day="${day ? day.id : ''}" data-next="${next}">${via}</button>
+        ${s.channel ? `<button class="textbtn" data-act="pickvia" data-site="${s.id}" data-type="${type}" data-day="${day ? day.id : ''}" data-next="${next}">다른 방법으로 보내기</button>` : ''}
+        ${flow ? `<button class="textbtn" data-act="swap" data-to="${next}">오늘은 안 보낼게요</button>` : ''}`)}
+      <div style="height:${flow || s.channel ? 60 : 0}px"></div>` });
+}
+function viaSheet(el) {
+  const d = `data-site="${el.dataset.site}" data-type="${el.dataset.type}" data-day="${el.dataset.day}" data-next="${el.dataset.next}"`;
+  sheet(`<h3>어떻게 보낼까요?</h3><p class="dim">평소 그분과 연락하는 방법을 고르세요.</p>
+    <button class="choice" data-act="via" data-via="sms" ${d}>문자</button>
+    <button class="choice" data-act="via" data-via="share" ${d}>카카오톡<small>다른 앱으로도 보낼 수 있어요</small></button>
+    <button class="choice" data-act="via" data-via="copy" ${d}>글자만 복사<small>직접 붙여 넣어 보낼게요</small></button>`);
+}
+async function doSend(el, via) {
+  const s = siteOf(el.dataset.site); const text = $('#msgtext').value; const next = el.dataset.next;
+  const log = async () => { (s.msgs ||= []).push({ type: el.dataset.type, dayId: el.dataset.day || '', at: new Date().toISOString(), text, via }); s.channel = via; await save(); };
+  closeSheet();
+  if (via === 'sms') {
+    if (!s.boss.phone) return alert('전화번호가 없어요. 현장 정보에서 먼저 적어 주세요.');
+    await log(); swap(next);
+    location.href = `sms:${s.boss.phone.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(text)}`;
+  } else if (via === 'share' && navigator.share) {
+    try { await navigator.share({ text }); } catch { return; }
+    await log(); swap(next);
+  } else {
+    try { await navigator.clipboard.writeText(text); } catch { return alert('복사하지 못했어요. 글을 길게 눌러 직접 복사해 주세요.'); }
+    await log(); toast('복사했어요. 카톡이나 문자에 붙여 넣으세요'); swap(next);
+  }
+}
+
+// ---------- 출근·퇴근 흐름 ----------
+function viewIn(dayId) {
+  const d = S.days.find((x) => x.id === dayId);
+  if (!d) return swap('#/');
+  page({ back: false, title: `출근 ${hm(d.inAt)}\n기록했어요`, sub: '현장 사진을 한 장 남겨 두면 나중에 증거가 돼요.',
+    body: `<div class="done">📸</div>${cta(`<button class="btn" data-act="inphoto" data-day="${d.id}">사진 찍기</button><button class="textbtn" data-act="swap" data-to="#/">건너뛰기</button>`)}` });
+}
+function viewOut(dayId) {
+  const d = S.days.find((x) => x.id === dayId);
+  if (!d) return swap('#/');
+  const s = siteOf(d.siteId);
+  page({ back: false, title: '오늘 몇 공수 하셨나요?', sub: `퇴근 ${hm(d.outAt)} 기록했어요.`,
+    body: `<form data-form="out" data-id="${d.id}">
+      <div class="chips">${['0.5', '1', '1.5', '2'].map((g) => chip('gongsu', g, g, d.gongsu ?? 1)).join('')}</div>
+      <label class="switch">야간 작업도 했어요<input type="checkbox" name="night" ${d.night ? 'checked' : ''}></label>
+      ${s.nightRate ? '' : `<div class="only-night"><label class="f">야간 추가 금액 (정했으면)${manInput('nightRate', '')}</label></div>`}
+      <label class="f">오늘 한 일 (안 적어도 돼요)<input type="text" name="memo" value="${esc(d.memo)}" placeholder="예: 창틀 시공"></label>
+      <button type="button" class="btn gray" style="margin-top:22px" data-act="outphoto" data-day="${d.id}">현장 사진 찍기${d.photos?.length ? ` (${d.photos.length}장 있음)` : ''}</button>
+      ${cta('<button class="btn" type="submit">다음</button>')}
+    </form>` });
+}
+function viewDone(dayId) {
+  const d = S.days.find((x) => x.id === dayId);
+  if (!d) return swap('#/');
+  const s = siteOf(d.siteId); const c = calc(s);
+  page({ back: false, title: '오늘 기록 끝났어요\n수고하셨습니다',
+    body: `<div class="done">👍</div><div class="card center"><span class="dim">${esc(s.name)}에서 받을 돈</span><div class="hero"><div class="num">${kor(Math.max(c.remain, 0))}</div></div><span class="dim">${c.days.length}일 · ${c.gongsu}공수</span></div>
+      ${cta('<button class="btn" data-act="swap" data-to="#/">확인</button>')}` });
+}
+
+// ---------- 현장 ----------
 function viewSite(id) {
   const s = siteOf(id);
-  if (!s) return viewHome();
-  const c = calc(s); const v = verdict(s); const od = overdue(s, c);
-  const evid = (s.evid || []).map((p) => ({ id: p.id, caption: `${p.caption || ''} ${kstamp(p.at)}` }));
-  setView(`<h1>${esc(s.name)}</h1>
-  <p class="muted">${esc(s.address || '')}</p>
-  ${od !== null ? `<div class="banner bad">지급일이 ${od}일 지났습니다.</div>` : ''}
-
-  <div class="banner ${v.level}"><b>${v.title}</b><br><span class="small">${v.text}${v.against.length ? '<br>이유: ' + v.against.map(esc).join(', ') : ''}<br>참고용 안내이며, 실제 판단은 노동청과 법원이 합니다.</span></div>
-
-  <div class="card"><h3>정산</h3>
-    <table>
-      ${c.daily ? `<tr><td>인건비 (${c.gongsu}공수 × ${won(s.dailyRate)})</td><td class="num">${won(c.baseLabor)}</td></tr>`
-                : `<tr><td>공사 금액</td><td class="num">${won(c.baseLabor)}</td></tr>`}
-      ${c.nightLabor ? `<tr><td>야간 (${c.nights}일 × ${won(s.nightRate)})</td><td class="num">${won(c.nightLabor)}</td></tr>` : ''}
-      ${c.spent ? `<tr><td>내가 낸 자재비·경비${c.daily ? '' : ' (공사 금액에 포함, 합계 제외)'}</td><td class="num">${won(c.spent)}</td></tr>` : ''}
-      <tr><td>받은 돈</td><td class="num">− ${won(c.received)}</td></tr>
-      <tr class="total"><td>남은 돈</td><td class="num">${won(c.remain)}</td></tr>
-    </table>
-    ${c.helpers ? `<p class="small muted">다른 기술자에게 준 돈 ${won(c.helpers)}은 따로 적어 두었고, 위 계산에는 넣지 않았습니다.</p>` : ''}
-    <a class="btn ghost sm" href="#/money/new/${s.id}">받은 돈·쓴 돈 적기</a>
-  </div>
-
-  <h2>1. 일 시작 전: 약정 확인 문자</h2>
-  <div class="card">${msgBox(s, 'agree')}</div>
-
-  <h2>2. 일한 날</h2>
-  <div class="card list">
-    ${c.days.length ? c.days.map((d) => `<a class="item" href="#/day/${d.id}"><div class="between"><b>${kdate(d.date)}</b><span>${d.gongsu ?? '-'}공수${d.night ? ' · 야간' : ''}</span></div>
-      <span class="small muted">${hm(d.inAt) || '--:--'}~${hm(d.outAt) || '--:--'}${d.manual ? ' · 나중에 적음' : ''}${(s.msgs || []).some((m) => m.dayId === d.id) ? ' · 확인 문자 보냄' : ''}</span></a>`).join('')
-      : '<p class="muted">아직 기록이 없습니다. 첫 화면에서 출근 버튼을 누르세요.</p>'}
-    <button class="btn plain sm" data-act="addday" data-site="${s.id}">지난 날짜 추가</button>
-  </div>
-
-  <h2>3. 돈 받은 것·쓴 것</h2>
-  <div class="card list">
-    ${c.money.length ? c.money.map((m) => `<a class="item" href="#/money/edit/${m.id}"><div class="between"><span>${kdate(m.date)} ${esc(m.cat)}</span><b>${m.kind === 'in' ? '+' : '−'} ${won(m.amount)}</b></div>
-      ${m.memo ? `<span class="small muted">${esc(m.memo)}</span>` : ''}</a>`).join('') : '<p class="muted">기록이 없습니다.</p>'}
-  </div>
-
-  <h2>4. 증거 사진</h2>
-  <div class="card">
-    <p class="muted small">문자·카톡 답장 캡처, 명함, 견적서, 영수증, 현장 사진을 모아 두세요.</p>
-    ${photoGrid(evid)}
-    <div class="row">
-      <button class="btn plain sm" data-act="evid" data-site="${s.id}" data-cam="1">사진 찍기</button>
-      <button class="btn plain sm" data-act="evid" data-site="${s.id}">캡처·사진 고르기</button>
+  if (!s) return swap('#/');
+  const c = calc(s); const v = answered(s) ? verdict(s) : null;
+  const evidCount = (s.evid || []).length;
+  page({ body: `<div class="hero"><div class="label">${esc(s.name)}에서 받을 돈</div><div class="num">${kor(Math.max(c.remain, 0))}</div>
+      <div class="dim">${c.days.length}일 · ${c.gongsu}공수${c.received ? ` · 받은 돈 ${kor(c.received)}` : ''}</div></div>
+    ${taskCard(nextTask(s, c))}
+    ${v ? `<div class="note ${v.level}">${v.title}<small>${v.text}</small></div>` : ''}
+    <div class="rows">
+      <a href="#/days/${s.id}"><span>일한 날</span><span class="r">${c.days.length}일</span></a>
+      <a href="#/moneys/${s.id}"><span>받은 돈 · 쓴 돈</span><span class="r">${c.money.length}건</span></a>
+      <a href="#/evid/${s.id}"><span>증거 사진</span><span class="r">${evidCount}장</span></a>
+      <a href="#/send/${s.id}/agree"><span>돈 약속 확인 문자</span><span class="r">${(s.msgs || []).some((m) => m.type === 'agree') ? '보냄' : '안 보냄'}</span></a>
+      <a href="#/info/${s.id}"><span>현장 정보</span><span class="r">${esc(s.boss.name)}</span></a>
     </div>
-  </div>
-
-  <h2>5. 돈을 못 받았을 때</h2>
-  <div class="card">
-    ${c.remain > 0 ? msgBox(s, 'unpaid') : '<p class="muted">남은 돈이 없습니다.</p>'}
-    <a class="btn" href="#/report/${s.id}">제출용 묶음 만들기</a>
-  </div>
-
-  <a class="btn plain" href="#/site/edit/${s.id}">현장 정보 고치기</a>
-  <button class="btn plain" data-act="toggledone" data-site="${s.id}">${s.done ? '다시 진행 중으로' : '이 현장 일 끝남'}</button>
-  <button class="btn danger sm" data-act="delsite" data-site="${s.id}">이 현장 기록 전부 지우기</button>`);
+    <h2>돈을 못 받았을 때</h2>
+    <div class="rows">
+      ${c.remain > 0 ? `<a href="#/send/${s.id}/unpaid"><span>정산 요청 문자 보내기</span><span class="r"></span></a>` : ''}
+      <a href="#/report/${s.id}"><span>신고용 서류 만들기</span><span class="r"></span></a>
+    </div>` });
 }
 
+function viewDays(id) {
+  const s = siteOf(id); if (!s) return swap('#/');
+  const c = calc(s);
+  page({ title: '일한 날', sub: `${c.days.length}일 · ${c.gongsu}공수`,
+    body: `<div class="rows">${c.days.slice().reverse().map((d) => `<a class="two" href="#/day/${d.id}"><span>${kdate(d.date)}<small>${hm(d.inAt) || '--:--'}~${hm(d.outAt) || '--:--'}${d.manual ? ' · 나중에 적음' : ''}</small></span><span class="r">${d.gongsu ?? '-'}공수${d.night ? ' · 야간' : ''}</span></a>`).join('') || '<p class="dim" style="padding:0 22px">아직 기록이 없어요. 첫 화면에서 출근 버튼을 누르세요.</p>'}</div>
+      ${cta(`<a class="btn soft" href="#/addday/${s.id}">빠뜨린 날 추가</a>`)}` });
+}
+function viewAddDay(id) {
+  const s = siteOf(id); if (!s) return swap('#/');
+  page({ title: '어느 날을 추가할까요?', sub: '나중에 적은 기록이라고 표시돼요. 될 수 있으면 그날 바로 버튼을 누르세요.',
+    body: `<form data-form="addday" data-site="${s.id}"><input type="date" name="date" value="${ymd()}" max="${ymd()}" required>${cta('<button class="btn" type="submit">추가</button>')}</form>` });
+}
 function viewDay(id) {
   const d = S.days.find((x) => x.id === id);
-  if (!d) return viewHome();
+  if (!d) return swap('#/');
   const s = siteOf(d.siteId);
   const photos = (d.photos || []).map((p) => ({ id: p.id, caption: `${p.label || ''} ${hm(p.at)}` }));
-  const gs = ['0.5', '1', '1.5', '2'];
-  setView(`<h1>${kdate(d.date)}</h1>
-  <p class="muted"><a href="#/site/${s.id}">${esc(s.name)}</a></p>
-  <form data-form="day" data-id="${d.id}">
-    <div class="row">
-      <label>출근<input type="time" name="in" value="${hm(d.inAt)}"></label>
-      <label>퇴근<input type="time" name="out" value="${hm(d.outAt)}"></label>
-    </div>
-    <p class="small muted">${d.manual ? '나중에 직접 적은 기록입니다.' : `버튼으로 기록: 출근 ${hm(d.inAt0) || '-'} / 퇴근 ${hm(d.outAt0) || '-'}`}<br>
-      출근 위치: ${geoText(d.inGeo)}<br>퇴근 위치: ${geoText(d.outGeo)}</p>
-    <fieldset><legend>오늘 몇 공수?</legend><div class="choices inline">
-      ${gs.map((g) => radio('gongsu', g, g, String(d.gongsu ?? 1))).join('')}
-    </div></fieldset>
-    <fieldset><legend>야간 작업을 했습니까?</legend><div class="choices">
-      ${radio('night', 'no', '아니오', d.night ? 'yes' : 'no')}
-      ${radio('night', 'yes', '예, 늦게까지 했습니다', d.night ? 'yes' : 'no')}
-    </div></fieldset>
-    <label>오늘 한 일·받은 지시<span class="hint">자판의 마이크 버튼으로 말해서 적어도 됩니다</span><textarea name="memo">${esc(d.memo)}</textarea></label>
-    <label>같이 일한 사람<span class="hint">이름과 연락처. 나중에 확인해 줄 수 있는 사람입니다</span><input type="text" name="mates" value="${esc(d.mates)}"></label>
-    <button class="btn" type="submit">저장</button>
-  </form>
-
-  <h2>현장 사진</h2>
-  <div class="card">${photoGrid(photos)}
-    <button class="btn plain sm" data-act="dayphoto" data-day="${d.id}">사진 더 찍기</button>
-  </div>
-
-  <h2>오늘 작업 확인 문자</h2>
-  <div class="card">${msgBox(s, 'day', d.id)}</div>
-  <button class="btn danger sm" data-act="delday" data-day="${d.id}">이 날 기록 지우기</button>`);
+  page({ title: kdate(d.date), sub: `${esc(s.name)} · 고치면 바로 저장돼요`,
+    body: `<form data-auto="day" data-id="${d.id}">
+      <div style="display:flex;gap:10px"><label class="f" style="flex:1">출근<input type="time" name="in" value="${hm(d.inAt)}"></label><label class="f" style="flex:1">퇴근<input type="time" name="out" value="${hm(d.outAt)}"></label></div>
+      <p class="dim small">${d.manual ? '나중에 직접 적은 기록이에요.' : `버튼으로 기록한 시각: ${hm(d.inAt0) || '-'} ~ ${hm(d.outAt0) || '-'}`}
+        ${d.inGeo || d.outGeo ? '<br>위치도 기록됐어요.' : '<br>위치는 기록되지 않았어요. 휴대전화 설정에서 위치를 켜 주세요.'}</p>
+      <label class="f">공수</label><div class="chips">${['0.5', '1', '1.5', '2'].map((g) => chip('gongsu', g, g, d.gongsu ?? 1)).join('')}</div>
+      <label class="switch">야간 작업을 했어요<input type="checkbox" name="night" ${d.night ? 'checked' : ''}></label>
+      <label class="f">한 일 · 받은 지시<textarea name="memo" placeholder="자판의 마이크 버튼으로 말해도 돼요">${esc(d.memo)}</textarea></label>
+      <label class="f">같이 일한 사람 (이름, 연락처)<input type="text" name="mates" value="${esc(d.mates)}" placeholder="나중에 확인해 줄 수 있는 사람"></label>
+    </form>
+    <h2>현장 사진</h2>${photoGrid(photos)}
+    <button class="btn gray" style="margin-top:12px" data-act="dayphoto" data-day="${d.id}">사진 찍기</button>
+    <a class="btn soft" href="#/send/${s.id}/day/${d.id}">작업 확인 문자 보내기</a>
+    <button class="textbtn danger" data-act="delday" data-day="${d.id}">이 날 기록 지우기</button>` });
 }
 
 const CATS = { in: ['인건비', '자재비', '구분 없이 받음'], out: ['자재 구입', '식대·경비', '다른 기술자에게 준 돈'] };
-function viewMoney(siteId, id) {
-  const m = id ? S.money.find((x) => x.id === id) : { siteId, kind: 'in', date: ymd(), cat: '인건비' };
-  if (!m) return viewHome();
-  const s = siteOf(m.siteId);
-  setView(`<h1>${id ? '돈 기록 고치기' : '받은 돈·쓴 돈 적기'}</h1>
-  <p class="muted">${esc(s.name)}</p>
-  <form data-form="money" data-id="${id || ''}" data-site="${s.id}">
-    <fieldset><legend>무엇을 적습니까?</legend><div class="choices">
-      ${CATS.in.map((c) => radio('cat', 'in|' + c, '받은 돈: ' + c, m.kind + '|' + m.cat)).join('')}
-      ${CATS.out.map((c) => radio('cat', 'out|' + c, '내가 쓴 돈: ' + c, m.kind + '|' + m.cat)).join('')}
-    </div></fieldset>
-    <label>금액 (원)<input type="text" name="amount" value="${esc(m.amount || '')}" inputmode="numeric" required></label>
-    <label>날짜<input type="date" name="date" value="${esc(m.date)}" required></label>
-    <label>메모<span class="hint">보낸 사람 이름, 산 물건, 받은 사람 등</span><input type="text" name="memo" value="${esc(m.memo)}"></label>
-    ${m.photo ? photoGrid([{ id: m.photo, caption: '영수증·이체 화면' }]) : ''}
-    <button class="btn plain sm" type="button" data-act="moneyphoto">${m.photo ? '사진 바꾸기' : '영수증·이체 화면 사진 넣기'}</button>
-    <input type="hidden" name="photo" value="${esc(m.photo || '')}">
-    <button class="btn" type="submit">저장</button>
-    ${id ? `<button class="btn danger sm" type="button" data-act="delmoney" data-id="${id}">이 기록 지우기</button>` : ''}
-    <a class="btn plain" href="#/site/${s.id}">취소</a>
-  </form>`);
+function viewMoneys(id) {
+  const s = siteOf(id); if (!s) return swap('#/');
+  const c = calc(s);
+  page({ title: '받은 돈 · 쓴 돈',
+    body: `<table>
+      <tr><td>${c.daily ? `인건비 (${c.gongsu}공수 × ${kor(s.dailyRate)})` : '공사 금액'}</td><td class="num">${kor(c.baseLabor)}</td></tr>
+      ${c.nightLabor ? `<tr><td>야간 (${c.nights}일 × ${kor(s.nightRate)})</td><td class="num">${kor(c.nightLabor)}</td></tr>` : ''}
+      ${c.spent ? `<tr><td>내가 낸 자재비·경비${c.daily ? '' : ' (공사 금액에 포함)'}</td><td class="num">${kor(c.spent)}</td></tr>` : ''}
+      <tr><td>받은 돈</td><td class="num">− ${kor(c.received)}</td></tr>
+      <tr class="total"><td>남은 돈</td><td class="num">${kor(c.remain)}</td></tr></table>
+    ${c.helpers ? `<p class="dim small">다른 기술자에게 준 ${kor(c.helpers)}은 따로 적어만 두고 위 계산에는 넣지 않았어요.</p>` : ''}
+    <div class="rows" style="margin-top:20px">${c.money.slice().reverse().map((m) => `<a class="two" href="#/money/edit/${m.id}"><span>${esc(m.cat)}<small>${kdate(m.date)}${m.memo ? ' · ' + esc(m.memo) : ''}</small></span><span class="amount ${m.kind === 'in' ? 'plus' : 'minus'}">${m.kind === 'in' ? '+' : '−'} ${kor(m.amount)}</span></a>`).join('')}</div>
+    ${cta(`<a class="btn" href="#/money/new/${s.id}">기록 추가</a>`)}` });
+}
+function viewMoney(siteId, kind, id) {
+  const m = id ? S.money.find((x) => x.id === id) : { siteId, kind, date: ymd() };
+  if (!m || !siteOf(m.siteId)) return swap('#/');
+  if (!m.kind) return page({ title: '무엇을 적을까요?',
+    body: `<a class="choice" href="#/money/new/${siteId}/in">받은 돈<small>일당, 자재비 등 입금받은 돈</small></a>
+      <a class="choice" href="#/money/new/${siteId}/out">내가 쓴 돈<small>자재 구입, 식대, 다른 기술자에게 준 돈</small></a>` });
+  const isIn = m.kind === 'in';
+  page({ title: isIn ? '얼마 받으셨나요?' : '얼마 쓰셨나요?',
+    body: `<form data-form="money" data-id="${id || ''}" data-site="${m.siteId}" data-kind="${m.kind}">
+      <div class="amt"><input type="text" name="amount" value="${m.amount ? m.amount.toLocaleString('ko-KR') : ''}" inputmode="numeric" data-won autocomplete="off" ${id ? '' : 'autofocus'} required><span>원</span></div><p class="readout"></p>
+      <div class="chips col">${CATS[m.kind].map((c, i) => chip('cat', c, c, m.cat || CATS[m.kind][0])).join('')}</div>
+      <label class="f">날짜<input type="date" name="date" value="${esc(m.date)}" required></label>
+      <label class="f">메모 (안 적어도 돼요)<input type="text" name="memo" value="${esc(m.memo)}" placeholder="${isIn ? '보낸 사람 이름' : '산 물건, 받은 사람'}"></label>
+      <div id="mphoto">${m.photo ? photoGrid([{ id: m.photo, caption: '' }]) : ''}</div>
+      <button class="btn gray" type="button" style="margin-top:16px" data-act="moneyphoto">${isIn ? '입금 화면' : '영수증'} 사진 넣기</button>
+      <input type="hidden" name="photo" value="${esc(m.photo || '')}">
+      ${id ? `<button class="textbtn danger" type="button" data-act="delmoney" data-id="${id}">이 기록 지우기</button>` : ''}
+      ${cta('<button class="btn" type="submit">저장</button>')}
+    </form>` });
+}
+
+function viewEvid(id) {
+  const s = siteOf(id); if (!s) return swap('#/');
+  const evid = (s.evid || []).map((p) => ({ id: p.id, caption: `${p.caption || ''} ${kdate(ymd(new Date(p.at)))}` }));
+  page({ title: '증거 사진', sub: '답장 캡처, 명함, 견적서, 영수증을 모아 두세요.',
+    body: `${photoGrid(evid) || '<p class="dim">아직 없어요.</p>'}
+      ${cta(`<button class="btn" data-act="evid" data-site="${s.id}">캡처 · 사진 고르기</button><button class="btn soft" data-act="evid" data-site="${s.id}" data-cam="1">지금 찍기</button>`)}<div style="height:70px"></div>` });
+}
+
+function viewQ(id, n) {
+  const s = siteOf(id); const x = QUESTIONS[Number(n)];
+  if (!s || !x) return swap(`#/site/${id}`);
+  page({ title: x.q, sub: `${Number(n) + 1} / ${QUESTIONS.length}`,
+    body: x.a.map(([v, l]) => `<button class="choice" data-act="answer" data-site="${s.id}" data-n="${n}" data-val="${v}">${esc(l)}${s.q?.[x.key] === v ? ' ✓' : ''}</button>`).join('') });
+}
+
+function viewInfo(id) {
+  const s = siteOf(id); if (!s) return swap('#/');
+  const v = answered(s) ? verdict(s) : null;
+  const t = (label, name, value, extra = '') => `<label class="f">${label}<input type="text" name="${name}" value="${esc(value)}" ${extra}></label>`;
+  page({ title: '현장 정보', sub: '많이 적어 둘수록 신고할 때 유리해요. 아는 것만 적으세요.',
+    body: `<form data-form="info" data-id="${s.id}">
+      ${t('현장 이름', 'name', s.name, 'required')}
+      ${t('현장 주소', 'address', s.address)}
+      <h2>일을 준 사람</h2>
+      ${t('이름', 'bossName', s.boss.name, 'required')}
+      <label class="f">전화번호<input type="tel" name="bossPhone" value="${esc(s.boss.phone)}" inputmode="tel"></label>
+      ${t('상호 · 사업자등록번호', 'bossCompany', s.boss.company, 'placeholder="명함이나 견적서에 있으면"')}
+      ${t('현장에서 지시하는 사람', 'director', s.director, 'placeholder="일 준 사람과 다르면"')}
+      ${t('가게 주인 (건축주)', 'owner', s.owner)}
+      ${t('일 준 사람 위의 업체', 'upper', s.upper, 'placeholder="인테리어 업체가 따로 있으면"')}
+      <h2>돈 약속</h2>
+      <div class="chips">${chip('payType', 'daily', '하루 일당', s.payType)}${chip('payType', 'lump', '공사 전체 금액', s.payType)}</div>
+      <div class="only-daily"><label class="f">하루 일당${manInput('dailyRate', manStr(s.dailyRate))}</label>
+        <label class="f">야간 작업 하루 추가${manInput('nightRate', manStr(s.nightRate))}</label></div>
+      <div class="only-lump"><label class="f">공사 전체 금액${manInput('lump', manStr(s.lump))}</label></div>
+      <label class="f">받기로 한 날<input type="date" name="payDate" value="${esc(s.payDate || '')}"></label>
+      ${t('날짜가 없으면 말로', 'payNote', s.payNote, 'placeholder="예: 일 끝나는 날"')}
+      ${cta('<button class="btn" type="submit">저장</button>')}
+    </form>
+    <h2>일하는 방식</h2>
+    ${v ? `<div class="note ${v.level}">${v.title}<small>${v.text}${v.against.length ? '<br>이유: ' + v.against.map(esc).join(', ') : ''}<br>참고용이에요. 실제 판단은 노동청과 법원이 해요.</small></div>` : ''}
+    <a class="btn gray" href="#/q/${s.id}/0">${v ? '다시 답하기' : '4가지 질문에 답하기'}</a>
+    <button class="textbtn" data-act="toggledone" data-site="${s.id}">${s.done ? '다시 진행 중으로 바꾸기' : '이 현장 일이 끝났어요'}</button>
+    <button class="textbtn danger" data-act="delsite" data-site="${s.id}">이 현장 기록 전부 지우기</button>` });
 }
 
 function viewSettings() {
-  setView(`<h1>설정</h1>
-  <form data-form="me">
-    <label>내 이름<input type="text" name="name" value="${esc(S.me.name)}" required></label>
-    <label>내 전화번호<input type="tel" name="phone" value="${esc(S.me.phone)}"></label>
-    <button class="btn" type="submit">저장</button>
-  </form>
-  <h2>기록 보관</h2>
-  <div class="card">
-    <p class="muted small">기록은 이 휴대전화 안에만 저장됩니다. 휴대전화를 바꾸거나 브라우저 기록을 지우면 사라지므로, 가끔 파일로 내려받아 가족에게 보내 두세요.</p>
-    <button class="btn ghost" data-act="backup">전체 기록 파일로 내려받기</button>
-    <button class="btn plain" data-act="restore">내려받은 파일에서 되살리기</button>
-  </div>`);
+  page({ title: '설정',
+    body: `<form data-form="me">
+      <label class="f">내 이름<input type="text" name="name" value="${esc(S.me.name)}" required></label>
+      <label class="f">내 전화번호<input type="tel" name="phone" value="${esc(S.me.phone)}" inputmode="tel"></label>
+      <button class="btn" type="submit" style="margin-top:20px">저장</button>
+    </form>
+    <h2>기록 보관</h2>
+    <p class="dim">기록은 이 휴대전화 안에만 있어요. 휴대전화를 바꾸면 사라지니 가끔 파일로 받아 가족에게 보내 두세요.</p>
+    <button class="btn soft" data-act="backup">전체 기록 파일로 받기</button>
+    <button class="btn gray" data-act="restore">받아 둔 파일에서 되살리기</button>` });
 }
 
 function viewReport(id) {
   const s = siteOf(id);
-  if (!s) return viewHome();
-  const c = calc(s); const v = verdict(s);
+  if (!s) return swap('#/');
+  const c = calc(s); const v = answered(s) ? verdict(s) : null;
   const q = s.q || {};
   const ans = (key) => { const x = QUESTIONS.find((y) => y.key === key); const a = x.a.find(([val]) => val === q[key]); return a ? a[1] : ''; };
   const blank = (t) => (t ? esc(t) : '<span class="blank">&nbsp;</span>');
-  const evidence = [];
-  let n = 0;
-  for (const m of s.msgs || []) evidence.push([`증${pad(++n)}`, `${MSG[m.type][0]} 문자 발송 기록`, kstamp(m.at), '휴대전화 문자·카톡 원본과 답장 화면을 함께 제출']);
+  const evidence = []; let n = 0;
+  for (const m of s.msgs || []) evidence.push([`증${pad(++n)}`, `${MSG[m.type].label} 문자 발송 기록`, kstamp(m.at), m.reply ? '답장 캡처 있음. 휴대전화의 대화 원본도 함께 제출' : '휴대전화의 대화 원본과 답장 화면을 함께 제출']);
   for (const p of s.evid || []) evidence.push([`증${pad(++n)}`, `사진: ${p.caption || '증거 사진'}`, kstamp(p.at), '아래 사진']);
   const dayPhotos = c.days.flatMap((d) => (d.photos || []).map((p) => ({ id: p.id, caption: `${kdate(d.date)} ${p.label || ''} ${hm(p.at)}` })));
   if (dayPhotos.length) evidence.push([`증${pad(++n)}`, `현장 사진 ${dayPhotos.length}장`, `${kdate(c.days[0].date)}~${kdate(c.last)}`, '아래 사진']);
   const receipts = c.money.filter((m) => m.photo).map((m) => ({ id: m.photo, caption: `${kdate(m.date)} ${m.cat} ${won(m.amount)}` }));
-  if (receipts.length) evidence.push([`증${pad(++n)}`, `영수증·이체 화면 ${receipts.length}장`, '', '아래 사진']);
+  if (receipts.length) evidence.push([`증${pad(++n)}`, `영수증·입금 화면 ${receipts.length}장`, '', '아래 사진']);
 
-  setView(`<div class="no-print">
-    <h1>제출용 묶음</h1>
-    <p class="muted">아래 내용을 확인하고 인쇄하거나 PDF로 저장하세요. 빈칸은 직접 채웁니다. 사실과 다른 내용은 기록 화면에서 고친 뒤 다시 여세요.</p>
-    <button class="btn" data-act="print">인쇄 · PDF로 저장</button>
-    <a class="btn plain" href="#/site/${s.id}">돌아가기</a>
-  </div>
+  page({ body: `<div class="no-print"><h1>신고용 서류</h1><p class="sub">내용을 확인하고 인쇄하거나 PDF로 저장하세요. 빈칸은 직접 채우면 돼요.</p></div>
+  ${cta('<button class="btn" data-act="print">인쇄 · PDF로 저장</button>')}
   <div class="report">
     <h1>작업 및 미지급 내역 정리</h1>
     <p class="small">작성일 ${kfull(ymd())} · 본인이 휴대전화 앱에 남긴 기록을 정리한 문서입니다. 당일 기록과 나중에 적은 기록은 4번 표에 구분해 두었습니다.</p>
-
     <h2>1. 당사자와 현장</h2>
     <table>
       <tr><th>작성자(일한 사람)</th><td>${blank(S.me.name)} / ${blank(S.me.phone)}</td></tr>
@@ -467,14 +568,12 @@ function viewReport(id) {
       <tr><th>가게 주인(건축주)</th><td>${blank(s.owner)}</td></tr>
       <tr><th>위 단계 업체</th><td>${blank(s.upper)}</td></tr>
     </table>
-
     <h2>2. 약정 내용</h2>
     <table>
       <tr><th>대금 방식</th><td>${c.daily ? `일당 ${won(s.dailyRate)}${s.nightRate ? `, 야간 하루 ${won(s.nightRate)} 추가` : ''}` : `공사 전체 ${won(s.lump)}`}</td></tr>
       <tr><th>지급하기로 한 날</th><td>${s.payDate ? kfull(s.payDate) : blank(s.payNote)}</td></tr>
       <tr><th>약정 확인 문자</th><td>${(s.msgs || []).filter((m) => m.type === 'agree').map((m) => kstamp(m.at) + ' 발송').join(', ') || '발송 기록 없음'}</td></tr>
     </table>
-
     <h2>3. 일한 방식</h2>
     <table>
       <tr><th>작업 내용·순서를 정한 사람</th><td>${blank(ans('dir'))}</td></tr>
@@ -482,17 +581,15 @@ function viewReport(id) {
       <tr><th>다른 기술자</th><td>${blank(ans('help'))}</td></tr>
       <tr><th>견적서·세금계산서 발행</th><td>${blank(ans('doc'))}</td></tr>
     </table>
-    <p class="small">앱의 참고 분류: ${v.title}. 실제 판단은 조사 기관이 합니다.</p>
-
+    ${v ? `<p class="small">앱의 참고 분류: ${v.title}. 실제 판단은 조사 기관이 합니다.</p>` : ''}
     <h2>4. 날짜별 작업 내역</h2>
-    <table>
+    <div class="scroll"><table class="days">
       <tr><th>날짜</th><th>출근~퇴근</th><th class="num">공수</th><th>야간</th><th>한 일·지시 / 같이 일한 사람</th><th>기록 방법</th></tr>
       ${c.days.map((d) => `<tr><td>${kdate(d.date)}</td><td>${hm(d.inAt) || '-'}~${hm(d.outAt) || '-'}</td><td class="num">${d.gongsu ?? ''}</td><td>${d.night ? '예' : ''}</td>
         <td>${esc(d.memo || '')}${d.mates ? `<br>동료: ${esc(d.mates)}` : ''}</td>
         <td class="small">${d.manual ? '나중에 직접 적음' : `당일 버튼 기록${d.edited ? ' (시각 수정함)' : ''}`}${d.inGeo ? '<br>위치 기록 있음' : ''}</td></tr>`).join('')}
       <tr class="total"><td colspan="2">합계 ${c.days.length}일</td><td class="num">${c.gongsu}</td><td>${c.nights ? c.nights + '일' : ''}</td><td colspan="2"></td></tr>
-    </table>
-
+    </table></div>
     <h2>5. 금액 산정</h2>
     <table>
       ${c.daily ? `<tr><td>인건비: ${c.gongsu}공수 × ${won(s.dailyRate)}</td><td class="num">${won(c.baseLabor)}</td></tr>` : `<tr><td>공사 금액</td><td class="num">${won(c.baseLabor)}</td></tr>`}
@@ -505,23 +602,20 @@ function viewReport(id) {
     ${c.helpers ? `<p class="small">다른 기술자에게 지급한 ${won(c.helpers)}은 별도 지출로 기록하였으며 위 금액에 더하거나 빼지 않았습니다.</p>` : ''}
     ${c.money.length ? `<table><tr><th>날짜</th><th>구분</th><th>내용</th><th class="num">금액</th></tr>
       ${c.money.map((m) => `<tr><td>${kdate(m.date)}</td><td>${m.kind === 'in' ? '받음' : '지출'}: ${esc(m.cat)}</td><td>${esc(m.memo || '')}</td><td class="num">${won(m.amount)}</td></tr>`).join('')}</table>` : ''}
-
     <h2>6. 증거 목록</h2>
     ${evidence.length ? `<table><tr><th>번호</th><th>자료</th><th>일시</th><th>비고</th></tr>
       ${evidence.map((e) => `<tr>${e.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>` : '<p>앱에 저장된 증거가 없습니다.</p>'}
     <p class="small">따로 준비할 자료: 은행 입금 내역, 통화 녹음 원본 파일, 문자·카톡 대화 원본, 같이 일한 사람의 사실확인서.</p>
     ${photoGrid([...(s.evid || []).map((p) => ({ id: p.id, caption: `${p.caption || ''} ${kstamp(p.at)}` })), ...dayPhotos, ...receipts])}
-
     <h2>7. 챙겨야 할 기한</h2>
     ${c.last ? `<p class="small">마지막으로 일한 날: ${kfull(c.last)}<br>
       노동청 진정은 가급적 빨리 내세요. 간이대지급금을 받으려면 <b>${kfull(addYears(c.last, 1))}</b> 전에 진정해야 하는 것으로 안내되어 있습니다.<br>
       임금과 공사대금 모두 <b>${kfull(addYears(c.last, 3))}</b>이 지나면 청구하기 어렵습니다(소멸시효 3년).<br>
       기한과 요건은 바뀔 수 있으니 고용노동부 상담전화 1350에서 확인하세요.</p>` : '<p class="small">일한 날 기록이 없습니다.</p>'}
-
     <h2>8. 본인 확인</h2>
     <p>위 내용은 제가 직접 겪은 사실을 적은 것이며, 확인되지 않은 부분은 빈칸으로 두었습니다.</p>
     <p>날짜 <span class="blank">&nbsp;</span> &nbsp; 이름 ${blank(S.me.name)} &nbsp; 서명 <span class="blank">&nbsp;</span></p>
-  </div>`);
+  </div>` });
 }
 
 // ---------- 동작 ----------
@@ -535,100 +629,103 @@ async function attachDayPhoto(day, label) {
 }
 
 const actions = {
+  back() { if (history.length > 1) history.back(); else go('#/'); },
+  swap(el) { swap(el.dataset.to); },
+  closesheet() { closeSheet(); },
+  setman(el) {
+    const input = $(`input[name=${el.dataset.name}]`);
+    input.value = el.dataset.v; input.dispatchEvent(new Event('input', { bubbles: true }));
+  },
   async checkin(el) {
-    const site = siteOf(el.dataset.site);
     const now = new Date().toISOString();
-    const day = { id: uid(), siteId: site.id, date: ymd(), inAt: now, inAt0: now, gongsu: 1, night: false, photos: [] };
+    const day = { id: uid(), siteId: el.dataset.site, date: ymd(), inAt: now, inAt0: now, gongsu: 1, night: false, photos: [] };
     S.days.push(day); await save();
     getGeo().then(async (g) => { if (g) { day.inGeo = g; await save(); } });
-    toast(`출근 ${hm(now)} 기록했습니다`);
-    viewHome();
-    await attachDayPhoto(day, '출근');
+    go(`#/in/${day.id}`);
+  },
+  async inphoto(el) {
+    const day = S.days.find((d) => d.id === el.dataset.day);
+    if (await attachDayPhoto(day, '출근')) { toast('사진을 남겼어요'); swap('#/'); }
   },
   async checkout(el) {
     const day = S.days.find((d) => d.id === el.dataset.day);
     const now = new Date().toISOString();
     day.outAt = now; day.outAt0 = now; await save();
     getGeo().then(async (g) => { if (g) { day.outGeo = g; await save(); } });
-    toast(`퇴근 ${hm(now)} 기록했습니다`);
-    location.hash = `#/day/${day.id}`;
-    await attachDayPhoto(day, '퇴근');
-    route();
+    go(`#/out/${day.id}`);
+  },
+  async outphoto(el) {
+    const day = S.days.find((d) => d.id === el.dataset.day);
+    if (await attachDayPhoto(day, '퇴근')) { toast('사진을 남겼어요'); el.textContent = `현장 사진 찍기 (${day.photos.length}장 있음)`; }
   },
   async dayphoto(el) {
     const day = S.days.find((d) => d.id === el.dataset.day);
     if (await attachDayPhoto(day, '작업')) route();
   },
-  async addday(el) {
-    const date = prompt('추가할 날짜를 적으세요 (예: 2026-12-24)', ymd());
-    if (!date) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(toDate(date))) return alert('날짜는 2026-12-24처럼 적어 주세요.');
-    if (S.days.some((d) => d.siteId === el.dataset.site && d.date === date)) return alert('그 날짜는 이미 기록이 있습니다.');
-    const day = { id: uid(), siteId: el.dataset.site, date, gongsu: 1, night: false, manual: true, photos: [] };
-    S.days.push(day); await save();
-    location.hash = `#/day/${day.id}`;
-  },
   async delday(el) {
-    if (!confirm('이 날 기록을 지울까요? 되돌릴 수 없습니다.')) return;
+    if (!confirm('이 날 기록을 지울까요? 되돌릴 수 없어요.')) return;
     const day = S.days.find((d) => d.id === el.dataset.day);
     S.days = S.days.filter((d) => d !== day); await save();
-    location.hash = `#/site/${day.siteId}`;
+    swap(`#/days/${day.siteId}`);
   },
   async evid(el) {
     const site = siteOf(el.dataset.site);
     const file = await pickPhoto(!!el.dataset.cam);
     if (!file) return;
-    const caption = prompt('무슨 사진입니까? (예: 약정 문자 답장, 명함, 영수증)', '') || '';
     const id = await storePhoto(file);
-    (site.evid ||= []).push({ id, caption, at: new Date().toISOString() });
+    (site.evid ||= []).push({ id, caption: '', at: new Date().toISOString() });
+    await save(); toast('넣었어요'); route();
+  },
+  async reply(el) {
+    const site = siteOf(el.dataset.site); const m = site.msgs[Number(el.dataset.i)];
+    const file = await pickPhoto(false);
+    if (!file) return;
+    const id = await storePhoto(file);
+    (site.evid ||= []).push({ id, caption: `${MSG[m.type].label} 답장`, at: new Date().toISOString() });
+    m.reply = id; await save(); toast('답장을 증거로 넣었어요'); route();
+  },
+  async later(el) {
+    siteOf(el.dataset.site).msgs[Number(el.dataset.i)].asked = ymd();
     await save(); route();
+  },
+  async answer(el) {
+    const site = siteOf(el.dataset.site); const n = Number(el.dataset.n);
+    (site.q ||= {})[QUESTIONS[n].key] = el.dataset.val; await save();
+    swap(n + 1 < QUESTIONS.length ? `#/q/${site.id}/${n + 1}` : `#/info/${site.id}`);
   },
   async moneyphoto() {
     const file = await pickPhoto(false);
     if (!file) return;
-    $('input[name=photo]').value = await storePhoto(file);
-    toast('사진을 넣었습니다. 저장을 누르세요.');
+    const id = await storePhoto(file);
+    $('input[name=photo]').value = id;
+    $('#mphoto').innerHTML = photoGrid([{ id, caption: '' }]); hydratePhotos();
   },
   async delmoney(el) {
     if (!confirm('이 기록을 지울까요?')) return;
     const m = S.money.find((x) => x.id === el.dataset.id);
     S.money = S.money.filter((x) => x !== m); await save();
-    location.hash = `#/site/${m.siteId}`;
+    history.back();
   },
   async toggledone(el) {
     const site = siteOf(el.dataset.site);
-    site.done = !site.done; await save(); route();
+    site.done = !site.done; await save();
+    toast(site.done ? '끝난 현장으로 옮겼어요' : '진행 중으로 바꿨어요'); swap(`#/site/${site.id}`);
   },
   async delsite(el) {
     const site = siteOf(el.dataset.site);
-    if (!confirm(`'${site.name}' 현장의 기록을 전부 지울까요? 되돌릴 수 없습니다.`)) return;
+    if (!confirm(`'${site.name}' 현장의 기록을 전부 지울까요? 되돌릴 수 없어요.`)) return;
     if (prompt('정말 지우려면 "삭제"라고 적으세요.') !== '삭제') return;
     S.sites = S.sites.filter((s) => s !== site);
     S.days = S.days.filter((d) => d.siteId !== site.id);
     S.money = S.money.filter((m) => m.siteId !== site.id);
-    await save(); location.hash = '#/';
+    await save(); swap('#/');
   },
-  async send(el) {
-    const site = siteOf(el.dataset.site);
-    const text = $(`#msg-${el.dataset.type}`).textContent;
-    if (!site.boss.phone) return alert('일 준 사람의 전화번호가 없습니다. 현장 정보에서 먼저 적어 주세요.');
-    await logMsg(site, el.dataset.type, el.dataset.day, text, '문자');
-    location.href = `sms:${site.boss.phone.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(text)}`;
-  },
-  async share(el) {
-    const site = siteOf(el.dataset.site);
-    const text = $(`#msg-${el.dataset.type}`).textContent;
-    if (!navigator.share) return actions.copy(el);
-    try { await navigator.share({ text }); await logMsg(site, el.dataset.type, el.dataset.day, text, '공유'); route(); } catch { /* 취소 */ }
-  },
-  async copy(el) {
-    const text = $(`#msg-${el.dataset.type}`).textContent;
-    try { await navigator.clipboard.writeText(text); toast('복사했습니다. 카톡에 붙여 넣으세요.'); }
-    catch { alert('복사하지 못했습니다. 글자를 길게 눌러 직접 복사해 주세요.'); }
-  },
+  send(el) { const s = siteOf(el.dataset.site); return s.channel ? doSend(el, s.channel) : viaSheet(el); },
+  pickvia(el) { viaSheet(el); },
+  via(el) { return doSend(el, el.dataset.via); },
   print() { window.print(); },
   async backup() {
-    toast('파일을 만드는 중입니다…');
+    toast('파일을 만드는 중이에요');
     const photos = {};
     const db = await dbp;
     await new Promise((res, rej) => {
@@ -653,94 +750,140 @@ const actions = {
     input.onchange = async () => {
       try {
         const data = JSON.parse(await input.files[0].text());
-        if (data.app !== 'ilgirok' || !data.state) throw new Error('일기록 파일이 아닙니다.');
-        if (!confirm('지금 휴대전화에 있는 기록을 이 파일 내용으로 바꿉니다. 계속할까요?')) return;
+        if (data.app !== 'ilgirok' || !data.state) throw new Error('일기록 파일이 아니에요.');
+        if (!confirm('지금 휴대전화에 있는 기록을 이 파일 내용으로 바꿔요. 계속할까요?')) return;
         for (const [id, url] of Object.entries(data.photos || {})) {
           const blob = await (await fetch(url)).blob();
           await tx('photos', 'readwrite', (s) => s.put(blob, id));
         }
         S = Object.assign({ me: { name: '', phone: '' }, sites: [], days: [], money: [] }, data.state);
-        await save(); toast('되살렸습니다'); location.hash = '#/';
-      } catch (e) { alert('파일을 읽지 못했습니다.\n' + e.message); }
+        await save(); toast('되살렸어요'); go('#/');
+      } catch (e) { alert('파일을 읽지 못했어요.\n' + e.message); }
     };
     input.click();
   },
 };
 
 const forms = {
-  async site(f, fd) {
-    const id = f.dataset.id;
-    const s = id ? siteOf(id) : { id: uid(), createdAt: new Date().toISOString(), msgs: [], evid: [] };
-    const payType = fd.get('payType');
-    if (payType === 'daily' && !num(fd.get('dailyRate'))) return alert('일당 금액을 적어 주세요.');
-    if (payType === 'lump' && !num(fd.get('lump'))) return alert('공사 전체 금액을 적어 주세요.');
-    Object.assign(s, {
-      name: fd.get('name').trim(), address: fd.get('address').trim(), startDate: fd.get('startDate'),
-      boss: { name: fd.get('bossName').trim(), phone: fd.get('bossPhone').trim(), company: fd.get('bossCompany').trim() },
-      director: fd.get('director').trim(), owner: fd.get('owner').trim(), upper: fd.get('upper').trim(),
-      payType, dailyRate: num(fd.get('dailyRate')), nightRate: num(fd.get('nightRate')), lump: num(fd.get('lump')),
-      payDate: fd.get('payDate'), payNote: fd.get('payNote').trim(),
-      q: Object.fromEntries(QUESTIONS.map((x) => [x.key, fd.get('q_' + x.key)])),
-    });
-    if (!id) S.sites.push(s);
-    await save(); location.hash = `#/site/${s.id}`;
+  async new(f, fd) {
+    const step = f.dataset.step;
+    if (step === 'me') { S.me.name = fd.get('me').trim(); await save(); }
+    if (step === 'name') draft.name = fd.get('name').trim();
+    if (step === 'boss') draft.boss = { name: fd.get('bossName').trim(), phone: fd.get('bossPhone').trim() };
+    if (step === 'pay') {
+      draft.payType = fd.get('payType');
+      draft.dailyRate = manVal(fd.get('dailyRate')); draft.lump = manVal(fd.get('lump'));
+      if (!(draft.payType === 'daily' ? draft.dailyRate : draft.lump)) return alert('금액을 적어 주세요.');
+    }
+    if (step !== 'when') return go(`#/new/${NEW_STEPS[NEW_STEPS.indexOf(step) + 1]}`);
+    const when = fd.get('when');
+    if (when === 'date' && !fd.get('payDate')) return alert('받기로 한 날을 골라 주세요.');
+    const s = { id: uid(), createdAt: new Date().toISOString(), msgs: [], evid: [], q: {}, startDate: ymd(), ...draft,
+      payDate: when === 'date' ? fd.get('payDate') : '', payNote: when === 'end' ? '일 끝나는 날' : '' };
+    delete s.when; draft = null;
+    S.sites.push(s); await save();
+    swap(`#/site/${s.id}`); go(`#/send/${s.id}/agree`);
   },
-  async day(f, fd) {
-    const d = S.days.find((x) => x.id === f.dataset.id);
-    const at = (t) => (t ? new Date(`${d.date}T${t}:00`).toISOString() : '');
-    const inAt = at(fd.get('in')); let outAt = at(fd.get('out'));
-    // 자정을 넘겨 퇴근한 경우 다음 날 시각으로 본다.
-    if (inAt && outAt && outAt < inAt) outAt = new Date(new Date(outAt).getTime() + 86400000).toISOString();
-    if (!d.manual && (hm(inAt) !== hm(d.inAt) || hm(outAt) !== hm(d.outAt))) d.edited = true;
-    if (hm(inAt) !== hm(d.inAt)) d.inAt = inAt;
-    if (hm(outAt) !== hm(d.outAt)) d.outAt = outAt;
-    Object.assign(d, { gongsu: Number(fd.get('gongsu')), night: fd.get('night') === 'yes', memo: fd.get('memo').trim(), mates: fd.get('mates').trim() });
-    await save(); toast('저장했습니다'); route();
+  async out(f, fd) {
+    const d = S.days.find((x) => x.id === f.dataset.id); const s = siteOf(d.siteId);
+    Object.assign(d, { gongsu: Number(fd.get('gongsu') || 1), night: !!fd.get('night'), memo: fd.get('memo').trim() });
+    if (d.night && fd.get('nightRate')) s.nightRate = manVal(fd.get('nightRate'));
+    await save();
+    swap(`#/send/${s.id}/day/${d.id}/out`);
+  },
+  async addday(f, fd) {
+    const siteId = f.dataset.site; const date = fd.get('date');
+    if (S.days.some((d) => d.siteId === siteId && d.date === date)) return alert('그 날짜는 이미 기록이 있어요.');
+    const day = { id: uid(), siteId, date, gongsu: 1, night: false, manual: true, photos: [] };
+    S.days.push(day); await save();
+    swap(`#/day/${day.id}`);
   },
   async money(f, fd) {
     const id = f.dataset.id;
     const m = id ? S.money.find((x) => x.id === id) : { id: uid(), siteId: f.dataset.site };
-    const [kind, cat] = fd.get('cat').split('|');
     const amount = num(fd.get('amount'));
     if (!amount) return alert('금액을 적어 주세요.');
-    Object.assign(m, { kind, cat, amount, date: fd.get('date'), memo: fd.get('memo').trim(), photo: fd.get('photo') });
+    Object.assign(m, { kind: f.dataset.kind, cat: fd.get('cat'), amount, date: fd.get('date'), memo: fd.get('memo').trim(), photo: fd.get('photo') });
     if (!id) S.money.push(m);
-    await save(); location.hash = `#/site/${m.siteId}`;
+    await save(); toast('저장했어요'); swap(`#/moneys/${m.siteId}`);
+  },
+  async info(f, fd) {
+    const s = siteOf(f.dataset.id);
+    const payType = fd.get('payType');
+    const next = { dailyRate: manVal(fd.get('dailyRate')), lump: manVal(fd.get('lump')) };
+    if (!(payType === 'daily' ? next.dailyRate : next.lump)) return alert('금액을 적어 주세요.');
+    Object.assign(s, next, {
+      name: fd.get('name').trim(), address: fd.get('address').trim(),
+      boss: { name: fd.get('bossName').trim(), phone: fd.get('bossPhone').trim(), company: fd.get('bossCompany').trim() },
+      director: fd.get('director').trim(), owner: fd.get('owner').trim(), upper: fd.get('upper').trim(),
+      payType, nightRate: manVal(fd.get('nightRate')), payDate: fd.get('payDate'), payNote: fd.get('payNote').trim(),
+    });
+    await save(); toast('저장했어요'); swap(`#/site/${s.id}`);
   },
   async me(f, fd) {
     S.me = { name: fd.get('name').trim(), phone: fd.get('phone').trim() };
-    await save(); toast('저장했습니다'); location.hash = '#/';
+    await save(); toast('저장했어요'); go('#/');
   },
 };
 
+// 그날 기록 화면은 고치는 즉시 저장한다.
+async function autosaveDay(f) {
+  const d = S.days.find((x) => x.id === f.dataset.id); const fd = new FormData(f);
+  const at = (t) => (t ? new Date(`${d.date}T${t}:00`).toISOString() : '');
+  const inAt = at(fd.get('in')); let outAt = at(fd.get('out'));
+  // 자정을 넘겨 퇴근한 경우 다음 날 시각으로 본다.
+  if (inAt && outAt && outAt < inAt) outAt = new Date(new Date(outAt).getTime() + 86400000).toISOString();
+  if (!d.manual && (hm(inAt) !== hm(d.inAt) || hm(outAt) !== hm(d.outAt))) d.edited = true;
+  if (hm(inAt) !== hm(d.inAt)) d.inAt = inAt;
+  if (hm(outAt) !== hm(d.outAt)) d.outAt = outAt;
+  Object.assign(d, { gongsu: Number(fd.get('gongsu') || 1), night: !!fd.get('night'), memo: fd.get('memo').trim(), mates: fd.get('mates').trim() });
+  await save(); toast('저장했어요');
+}
+
+const fail = (err) => { console.error(err); alert('문제가 생겼어요.\n' + err); };
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   e.preventDefault();
-  Promise.resolve(actions[el.dataset.act](el)).catch((err) => { console.error(err); alert('문제가 생겼습니다.\n' + err); });
+  Promise.resolve().then(() => actions[el.dataset.act](el)).catch(fail);
 });
 document.addEventListener('submit', (e) => {
-  const f = e.target.closest('form[data-form]');
+  const f = e.target.closest('form');
   if (!f) return;
   e.preventDefault();
-  Promise.resolve(forms[f.dataset.form](f, new FormData(f))).catch((err) => { console.error(err); alert('문제가 생겼습니다.\n' + err); });
+  if (f.dataset.form) Promise.resolve().then(() => forms[f.dataset.form](f, new FormData(f))).catch(fail);
+});
+document.addEventListener('change', (e) => {
+  const f = e.target.closest('form[data-auto=day]');
+  if (f) autosaveDay(f).catch(fail);
+});
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.matches?.('[data-won]')) {
+    const n = num(el.value.replace(/\./g, ''));
+    el.value = n ? n.toLocaleString('ko-KR') : '';
+    el.closest('.amt').nextElementSibling.textContent = n >= 10000 ? kor(n) : '';
+  } else if (el.matches?.('[data-man]')) {
+    const n = manVal(el.value);
+    el.closest('.amt').nextElementSibling.textContent = n ? won(n) : '';
+  }
 });
 
 // ---------- 길찾기 ----------
 function route() {
-  const [, a, b, c] = location.hash.replace(/^#/, '').split('/');
-  if (a === 'site' && b === 'new') return viewSiteForm();
-  if (a === 'site' && b === 'edit') return viewSiteForm(c);
-  if (a === 'site') return viewSite(b);
-  if (a === 'day') return viewDay(b);
-  if (a === 'money' && b === 'new') return viewMoney(c);
-  if (a === 'money' && b === 'edit') return viewMoney(null, c);
-  if (a === 'report') return viewReport(b);
-  if (a === 'settings') return viewSettings();
-  return viewHome();
+  closeSheet();
+  const [, a, b, c, d, e] = location.hash.replace(/^#/, '').split('/');
+  const views = {
+    new: () => viewNew(b), send: () => viewSend(b, c, d, e), in: () => viewIn(b), out: () => viewOut(b), done: () => viewDone(b),
+    site: () => viewSite(b), days: () => viewDays(b), addday: () => viewAddDay(b), day: () => viewDay(b),
+    moneys: () => viewMoneys(b), money: () => (b === 'edit' ? viewMoney(null, null, c) : viewMoney(c, d)),
+    evid: () => viewEvid(b), q: () => viewQ(b, c), info: () => viewInfo(b), report: () => viewReport(b), settings: viewSettings,
+  };
+  (views[a] || viewHome)();
+  document.querySelectorAll('[data-man],[data-won]').forEach((el) => el.value && el.dispatchEvent(new Event('input', { bubbles: true })));
 }
 window.addEventListener('hashchange', route);
 
-load().then(route).catch((e) => { app().innerHTML = `<div class="banner bad">기록을 불러오지 못했습니다. ${esc(e)}</div>`; });
+load().then(route).catch((e) => { app().innerHTML = `<p style="padding:24px">기록을 불러오지 못했어요. ${esc(e)}</p>`; });
 if (navigator.storage?.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
