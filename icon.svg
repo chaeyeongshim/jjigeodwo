@@ -1,6 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#14532d"/>
-  <rect x="136" y="120" width="240" height="280" rx="24" fill="#fff"/>
-  <rect x="196" y="96" width="120" height="56" rx="16" fill="#86efac"/>
-  <path d="M184 268l48 48 96-108" fill="none" stroke="#166534" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f9bff"/>
+      <stop offset="1" stop-color="#1b64da"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <g transform="rotate(-9 256 256)">
+    <circle cx="256" cy="256" r="160" fill="#fff"/>
+    <circle cx="256" cy="256" r="136" fill="none" stroke="#1b64da" stroke-width="10"/>
+    <text x="256" y="262" text-anchor="middle" dominant-baseline="central" font-family="'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif" font-weight="900" font-size="190" fill="#1b64da">찍</text>
+  </g>
 </svg>

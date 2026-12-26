@@ -29,7 +29,8 @@ button { font-family: inherit; }
 /* 상단 */
 .bar { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 12px 0 8px; padding-top: env(safe-area-inset-top); box-sizing: content-box; }
 .back { border: 0; background: none; font-size: 2.2rem; line-height: 1; width: 48px; height: 48px; color: var(--ink); cursor: pointer; padding: 0 0 6px; }
-.logo { font-weight: 800; font-size: 1.2rem; padding-left: 12px; }
+.logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.25rem; padding-left: 12px; }
+.logo i { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #fff; font-style: normal; font-size: 1.05rem; font-weight: 900; transform: rotate(-9deg); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--blue); margin-right: 4px; }
 .bar a { color: var(--ink2); font-weight: 600; padding: 10px; }
 
 .wrap { padding: 8px 22px 150px; }

@@ -1,5 +1,5 @@
 'use strict';
-/* 일기록: 일한 날을 기록하고, 상대의 확인을 받아 두고, 못 받았을 때 한 묶음으로 뽑는 앱.
+/* 찍어둬: 일한 날을 기록하고, 상대의 확인을 받아 두고, 못 받았을 때 한 묶음으로 뽑는 앱.
    모든 기록은 이 기기의 브라우저 저장소(IndexedDB)에만 저장한다. 서버로 보내는 것은 없다. */
 
 // ---------- 도구 ----------
@@ -210,7 +210,7 @@ const MSG = {
 // ---------- 화면 틀 ----------
 const app = () => $('#app');
 function page({ back = true, title = '', sub = '', body = '', right = '' }) {
-  app().innerHTML = `<header class="bar no-print">${back ? '<button class="back" data-act="back" aria-label="뒤로">‹</button>' : '<span class="logo">일기록</span>'}${right}</header>
+  app().innerHTML = `<header class="bar no-print">${back ? '<button class="back" data-act="back" aria-label="뒤로">‹</button>' : '<span class="logo"><i>찍</i>찍어둬</span>'}${right}</header>
     <section class="wrap">${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<p class="sub">${sub}</p>` : ''}${body}</section>`;
   window.scrollTo(0, 0); hydratePhotos();
   const first = $('[autofocus]'); if (first) first.focus();
@@ -252,8 +252,8 @@ function viewHome() {
   const closed = S.sites.filter((s) => s.done);
   const settings = '<a href="#/settings">설정</a>';
   if (!S.sites.length) {
-    return page({ back: false, right: settings, title: '일한 날을 남겨 두면\n못 받은 돈을 지킬 수 있어요',
-      sub: '출근·퇴근 버튼만 누르세요. 증거는 알아서 모아 드려요.',
+    return page({ back: false, right: settings, title: '일한 날, 일단 찍어둬요\n못 받은 돈을 지켜 드려요',
+      sub: '출근·퇴근 버튼만 찍으세요. 증거는 알아서 모아 드려요.',
       body: cta('<a class="btn" href="#/new">첫 현장 등록하기</a>') });
   }
   // 오늘 기록이 있는 현장, 최근에 일한 현장 순으로 보여 준다.
@@ -742,7 +742,7 @@ const actions = {
     });
     const blob = new Blob([JSON.stringify({ app: 'ilgirok', version: 1, at: new Date().toISOString(), state: S, photos })], { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `일기록_${ymd()}.json`; a.click();
+    a.href = URL.createObjectURL(blob); a.download = `찍어둬_${ymd()}.json`; a.click();
   },
   async restore() {
     const input = document.createElement('input');
@@ -750,7 +750,7 @@ const actions = {
     input.onchange = async () => {
       try {
         const data = JSON.parse(await input.files[0].text());
-        if (data.app !== 'ilgirok' || !data.state) throw new Error('일기록 파일이 아니에요.');
+        if (data.app !== 'ilgirok' || !data.state) throw new Error('찍어둬 기록 파일이 아니에요.');
         if (!confirm('지금 휴대전화에 있는 기록을 이 파일 내용으로 바꿔요. 계속할까요?')) return;
         for (const [id, url] of Object.entries(data.photos || {})) {
           const blob = await (await fetch(url)).blob();
