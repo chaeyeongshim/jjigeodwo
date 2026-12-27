@@ -245,6 +245,25 @@ const taskCard = (t) => (t ? `<div class="task ${t.bad ? 'bad' : ''}"><b>${esc(t
   ${t.href ? `<a class="btn" href="${t.href}">${t.btn}</a>` : `<button class="btn" ${t.act}>${t.btn}</button>`}
   ${t.later ? `<button class="textbtn" ${t.later}>아직 안 왔어요</button>` : ''}</div>` : '');
 
+// ---------- 설치 안내 ----------
+// 스토어 앱이 아니라서, 브라우저의 "홈 화면에 추가"를 대신 눌러 주거나 방법을 알려 준다.
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
+window.addEventListener('appinstalled', () => { installEvent = null; toast('홈 화면에 설치했어요'); route(); });
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const installCard = () => (isInstalled() ? '' : `<div class="card white"><h3>홈 화면에 앱으로 설치하세요</h3><p class="dim" style="margin:4px 0 0">아이콘을 눌러 바로 열 수 있어요.</p><button class="btn soft" data-act="install">앱 설치하기</button></div>`);
+function installGuide() {
+  const ua = navigator.userAgent;
+  const steps = (title, list) => sheet(`<h3>${title}</h3><ol style="padding-left:1.2em;font-size:1.1rem;line-height:1.9;font-weight:600">${list.map((x) => `<li>${x}</li>`).join('')}</ol><button class="btn" data-act="closesheet">알겠어요</button>`);
+  if (/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i.test(ua)) {
+    if (/Android/i.test(ua)) { location.href = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`; }
+    return steps('먼저 크롬으로 열어야 해요', ['오른쪽 위 <b>점 세 개(⋮)</b>를 누르세요', '<b>다른 브라우저로 열기</b>를 누르세요', '크롬에서 열리면 <b>앱 설치하기</b>를 다시 누르세요']);
+  }
+  if (/iPhone|iPad/i.test(ua)) return steps('아이폰에 설치하기', ['사파리 아래쪽 <b>공유 버튼(네모에 화살표)</b>을 누르세요', '<b>홈 화면에 추가</b>를 누르세요', '오른쪽 위 <b>추가</b>를 누르세요']);
+  if (/SamsungBrowser/i.test(ua)) return steps('삼성 인터넷에서 설치하기', ['아래쪽 <b>줄 세 개(≡)</b>를 누르세요', '<b>현재 페이지 추가</b>를 누르세요', '<b>홈 화면</b>을 고르고 <b>추가</b>를 누르세요']);
+  steps('크롬에서 설치하기', ['오른쪽 위 <b>점 세 개(⋮)</b>를 누르세요', '<b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 누르세요', '<b>설치</b>를 누르세요']);
+}
+
 // ---------- 첫 화면 ----------
 function viewHome() {
   const today = ymd();
@@ -254,7 +273,7 @@ function viewHome() {
   if (!S.sites.length) {
     return page({ back: false, right: settings, title: '일한 날, 일단 찍어둬요\n못 받은 돈을 지켜 드려요',
       sub: '출근·퇴근 버튼만 찍으세요. 증거는 알아서 모아 드려요.',
-      body: cta('<a class="btn" href="#/new">첫 현장 등록하기</a>') });
+      body: installCard() + cta('<a class="btn" href="#/new">첫 현장 등록하기</a>') });
   }
   // 오늘 기록이 있는 현장, 최근에 일한 현장 순으로 보여 준다.
   const lastOf = (s) => S.days.filter((d) => d.siteId === s.id).map((d) => d.date).sort().pop() || '';
@@ -277,6 +296,7 @@ function viewHome() {
   }
   if (!active.length) body += '<p class="sub">진행 중인 현장이 없어요.</p>';
   body += '<a class="textbtn" href="#/new">+ 새 현장 등록</a>';
+  body += installCard();
   if (closed.length) {
     body += `<h2>끝난 현장</h2><div class="rows">${closed.map((s) => {
       const c = calc(s);
@@ -632,6 +652,10 @@ const actions = {
   back() { if (history.length > 1) history.back(); else go('#/'); },
   swap(el) { swap(el.dataset.to); },
   closesheet() { closeSheet(); },
+  async install() {
+    if (!installEvent) return installGuide();
+    installEvent.prompt(); await installEvent.userChoice; installEvent = null;
+  },
   setman(el) {
     const input = $(`input[name=${el.dataset.name}]`);
     input.value = el.dataset.v; input.dispatchEvent(new Event('input', { bubbles: true }));
