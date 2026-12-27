@@ -194,3 +194,6 @@ tr.total td { font-weight: 800; border-bottom: 0; font-size: 1.1rem; }
 .cal button.future { color: var(--ink3); }
 
 .chip.on { background: var(--blue-bg); color: var(--blue-dark); border-color: var(--blue); }
+
+/* 반나절·하루·하루 반·이틀치는 두 줄로 */
+.chips.g label, .chips.g .chip { flex: 1 1 40%; }

@@ -175,6 +175,9 @@ function kor(n) {
 }
 const manVal = (v) => Math.round(num(v) * 10000);
 const manStr = (n) => (n ? String(n / 10000) : '');
+// 화면에는 '공수' 대신 쉬운 말을 쓴다. 신고용 서류에만 '공수'로 적는다.
+const gName = (g) => ({ 0.5: '반나절', 1: '하루', 1.5: '하루 반', 2: '이틀치' }[g] || `${g}일치`);
+const G_OPTS = [0.5, 1, 1.5, 2];
 const answered = (s) => QUESTIONS.every((x) => s.q?.[x.key]);
 
 // ---------- 확인 문자 ----------
@@ -192,12 +195,12 @@ function msgAgree(site) {
 }
 function msgDay(site, day) {
   const time = day.inAt && day.outAt ? ` (${hm(day.inAt)}~${hm(day.outAt)})` : '';
-  return `${site.boss.name}님, ${meName()}입니다.\n오늘 ${kdate(day.date)} ${site.autoName ? '' : site.name + ' 현장 '}${day.gongsu}공수${day.night ? ', 야간 작업 포함' : ''} 마쳤습니다${time}.${day.memo ? `\n작업: ${day.memo}` : ''}\n확인 부탁드립니다.`;
+  return `${site.boss.name}님, ${meName()}입니다.\n오늘 ${kdate(day.date)} ${site.autoName ? '' : site.name + ' 현장 '}${gName(day.gongsu)} 작업${day.night ? '(야간 포함)' : ''} 마쳤습니다${time}.${day.memo ? `\n작업: ${day.memo}` : ''}\n확인 부탁드립니다.`;
 }
 function msgUnpaid(site) {
   const c = calc(site);
   const range = c.days.length ? ` ${kdate(c.days[0].date)}~${kdate(c.last)}` : '';
-  const lines = [c.daily ? `인건비: ${c.gongsu}공수 × ${kor(site.dailyRate)} = ${kor(c.baseLabor)}` : `공사 금액: ${kor(c.baseLabor)}`];
+  const lines = [c.daily ? `인건비: ${c.gongsu}일치 × ${kor(site.dailyRate)} = ${kor(c.baseLabor)}` : `공사 금액: ${kor(c.baseLabor)}`];
   if (c.nightLabor) lines.push(`야간: ${c.nights}일 × ${kor(site.nightRate)} = ${kor(c.nightLabor)}`);
   if (c.daily && c.spent) lines.push(`제가 낸 자재비·경비: ${kor(c.spent)}`);
   if (c.received) lines.push(`받은 돈: ${kor(c.received)}`);
@@ -295,7 +298,7 @@ function viewHome() {
     let action;
     if (!day) action = `<button class="btn big" data-act="checkin" data-site="${s.id}">출근</button>`;
     else if (!day.outAt) action = `<p class="dim" style="margin:0 0 10px">오늘 ${hm(day.inAt)} 출근</p><button class="btn big dark" data-act="checkout" data-day="${day.id}">퇴근</button>`;
-    else action = `<a class="note ok" style="display:block;margin-bottom:0" href="#/day/${day.id}">오늘 ${day.gongsu}공수 찍었어요 <small>${hm(day.inAt)}~${hm(day.outAt)} · 고치려면 누르세요</small></a>`;
+    else action = `<a class="note ok" style="display:block;margin-bottom:0" href="#/day/${day.id}">오늘 ${gName(day.gongsu)} 찍었어요 <small>${hm(day.inAt)}~${hm(day.outAt)} · 고치려면 누르세요</small></a>`;
     body += `<div class="card"><h3>${esc(s.name)}</h3><p class="dim" style="margin:2px 0 16px">받을 돈 ${kor(Math.max(c.remain, 0))}</p>${action}</div>`;
   }
   for (const s of S.sites.filter((x) => x.done)) task ||= (overdue(s) !== null ? nextTask(s, calc(s)) : null);
@@ -307,7 +310,7 @@ function viewHome() {
 }
 
 // ---------- 달력 ----------
-// 현장 분들이 수첩과 달력에 공수를 적던 방식 그대로 보여 준다.
+// 현장 분들이 수첩과 달력에 일한 날을 적던 방식 그대로 보여 준다.
 const HUES = [214, 150, 28, 280, 340, 185];
 const siteHue = (id) => HUES[Math.max(S.sites.findIndex((x) => x.id === id), 0) % HUES.length];
 function viewCal(ym) {
@@ -332,9 +335,9 @@ function viewCal(ym) {
   }
   page({ back: false, tab: 'cal', right: '<a href="#/settings">설정</a>',
     body: `<div class="calhead"><a href="#/cal/${mon(new Date(y, m - 2, 1))}" aria-label="이전 달">‹</a><h1>${y}년 ${m}월</h1><a href="#/cal/${mon(new Date(y, m, 1))}" aria-label="다음 달">›</a></div>
-      <div class="hero"><div class="num">${g}공수</div><div class="dim">${earn ? `일당으로 ${kor(earn)}` : '이번 달 기록이 없어요'}</div></div>
+      <div class="hero"><div class="num">${g}일치</div><div class="dim">${earn ? `일당으로 ${kor(earn)}` : '이번 달 기록이 없어요'}</div></div>
       <div class="cal"><em>일</em><em>월</em><em>화</em><em>수</em><em>목</em><em>금</em><em>토</em>${cells}</div>
-      <p class="dim small center">날짜를 누르고 공수를 고르면 끝이에요.</p>` });
+      <p class="dim small center">날짜를 누르고 얼마나 일했는지 고르면 끝이에요.</p>` });
 }
 
 // ---------- 받을 돈 ----------
@@ -346,7 +349,7 @@ function viewPay() {
     body: `<div class="hero"><div class="label">받을 돈</div><div class="num">${kor(total)}</div></div>
       ${rows.map(({ s, c }) => { const od = overdue(s, c); return `<div class="card">
         <div class="between"><h3>${esc(s.name)}</h3><b>${kor(Math.max(c.remain, 0))}</b></div>
-        <p class="dim" style="margin:2px 0 0">${c.days.length}일 · ${c.gongsu}공수${c.received ? ` · 받은 돈 ${kor(c.received)}` : ''}</p>
+        <p class="dim" style="margin:2px 0 0">${c.days.length}일 나가서 ${c.gongsu}일치${c.received ? ` · 받은 돈 ${kor(c.received)}` : ''}</p>
         ${od !== null ? `<a class="note bad" style="display:block" href="#/send/${s.id}/unpaid">받기로 한 날이 ${od}일 지났어요 · 정산 요청 보내기 ›</a>` : ''}
         <a class="btn soft" href="#/money/new/${s.id}/in">돈 받았어요</a>
         <a class="textbtn" href="#/site/${s.id}">문자 · 녹음 · 서류 보기</a></div>`; }).join('') || '<p class="sub">등록한 일이 없어요.</p>'}
@@ -440,9 +443,9 @@ function viewOut(dayId) {
   const d = S.days.find((x) => x.id === dayId);
   if (!d) return swap('#/');
   const s = siteOf(d.siteId);
-  page({ back: false, title: '오늘 몇 공수 하셨나요?', sub: `퇴근 ${hm(d.outAt)} 찍었어요.`,
+  page({ back: false, title: '오늘 얼마나 일하셨나요?', sub: `퇴근 ${hm(d.outAt)} 찍었어요.`,
     body: `<form data-form="out" data-id="${d.id}">
-      <div class="chips">${['0.5', '1', '1.5', '2'].map((g) => chip('gongsu', g, g, d.gongsu ?? 1)).join('')}</div>
+      <div class="chips">${G_OPTS.map((g) => chip('gongsu', g, gName(g), d.gongsu ?? 1)).join('')}</div>
       <label class="switch">야간 작업도 했어요<input type="checkbox" name="night" ${d.night ? 'checked' : ''}></label>
       ${s.nightRate ? '' : `<div class="only-night"><label class="f">야간 추가 금액 (정했으면)${manInput('nightRate', '')}</label></div>`}
       <button type="button" class="btn gray" style="margin-top:22px" data-act="outphoto" data-day="${d.id}">현장 사진 찍기${d.photos?.length ? ` (${d.photos.length}장 있음)` : ''}</button>
@@ -454,7 +457,7 @@ function viewDone(dayId) {
   if (!d) return swap('#/');
   const s = siteOf(d.siteId); const c = calc(s);
   page({ back: false, title: '오늘도 수고하셨습니다',
-    body: `<div class="card center" style="margin-top:30px"><span class="dim">${esc(s.name)}에서 받을 돈</span><div class="hero" style="margin:4px 0"><div class="num">${kor(Math.max(c.remain, 0))}</div></div><span class="dim">${c.days.length}일 · ${c.gongsu}공수</span></div>
+    body: `<div class="card center" style="margin-top:30px"><span class="dim">${esc(s.name)}에서 받을 돈</span><div class="hero" style="margin:4px 0"><div class="num">${kor(Math.max(c.remain, 0))}</div></div><span class="dim">${c.days.length}일 나가서 ${c.gongsu}일치</span></div>
       <a class="textbtn" href="#/send/${s.id}/day/${d.id}">${esc(s.boss.name)}님께 오늘 일한 것 문자로 알리기</a>
       ${cta('<button class="btn" data-act="swap" data-to="#/">확인</button>')}` });
 }
@@ -466,7 +469,7 @@ function viewSite(id) {
   const c = calc(s); const v = answered(s) ? verdict(s) : null;
   const evidCount = (s.evid || []).length;
   page({ body: `<div class="hero"><div class="label">${esc(s.name)}에서 받을 돈</div><div class="num">${kor(Math.max(c.remain, 0))}</div>
-      <div class="dim">${c.days.length}일 · ${c.gongsu}공수${c.received ? ` · 받은 돈 ${kor(c.received)}` : ''}</div></div>
+      <div class="dim">${c.days.length}일 나가서 ${c.gongsu}일치${c.received ? ` · 받은 돈 ${kor(c.received)}` : ''}</div></div>
     ${taskCard(nextTask(s, c))}
     ${v ? `<div class="note ${v.level}">${v.title}<small>${v.text}</small></div>` : ''}
     <div class="rows">
@@ -487,8 +490,8 @@ function viewSite(id) {
 function viewDays(id) {
   const s = siteOf(id); if (!s) return swap('#/');
   const c = calc(s);
-  page({ title: '일한 날', sub: `${c.days.length}일 · ${c.gongsu}공수`,
-    body: `<div class="rows">${c.days.slice().reverse().map((d) => `<a class="two" href="#/day/${d.id}"><span>${kdate(d.date)}<small>${hm(d.inAt) || '--:--'}~${hm(d.outAt) || '--:--'}${d.manual ? ' · 나중에 적음' : ''}</small></span><span class="r">${d.gongsu ?? '-'}공수${d.night ? ' · 야간' : ''}</span></a>`).join('') || '<p class="dim" style="padding:0 22px">아직 기록이 없어요. 첫 화면에서 출근 버튼을 누르세요.</p>'}</div>
+  page({ title: '일한 날', sub: `${c.days.length}일 나가서 ${c.gongsu}일치`,
+    body: `<div class="rows">${c.days.slice().reverse().map((d) => `<a class="two" href="#/day/${d.id}"><span>${kdate(d.date)}<small>${hm(d.inAt) || '--:--'}~${hm(d.outAt) || '--:--'}${d.manual ? ' · 나중에 적음' : ''}</small></span><span class="r">${gName(d.gongsu ?? 1)}${d.night ? ' · 야간' : ''}</span></a>`).join('') || '<p class="dim" style="padding:0 22px">아직 기록이 없어요. 첫 화면에서 출근 버튼을 누르세요.</p>'}</div>
       ${cta(`<a class="btn soft" href="#/addday/${s.id}">빠뜨린 날 추가</a>`)}` });
 }
 function viewAddDay(id) {
@@ -506,7 +509,7 @@ function viewDay(id) {
       <div style="display:flex;gap:10px"><label class="f" style="flex:1">출근<input type="time" name="in" value="${hm(d.inAt)}"></label><label class="f" style="flex:1">퇴근<input type="time" name="out" value="${hm(d.outAt)}"></label></div>
       <p class="dim small">${d.manual ? '나중에 직접 적은 기록이에요.' : `버튼으로 기록한 시각: ${hm(d.inAt0) || '-'} ~ ${hm(d.outAt0) || '-'}`}
         ${d.inGeo || d.outGeo ? '<br>위치도 기록됐어요.' : '<br>위치는 기록되지 않았어요. 휴대전화 설정에서 위치를 켜 주세요.'}</p>
-      <label class="f">공수</label><div class="chips">${['0.5', '1', '1.5', '2'].map((g) => chip('gongsu', g, g, d.gongsu ?? 1)).join('')}</div>
+      <label class="f">얼마나 일했나</label><div class="chips">${G_OPTS.map((g) => chip('gongsu', g, gName(g), d.gongsu ?? 1)).join('')}</div>
       <label class="switch">야간 작업을 했어요<input type="checkbox" name="night" ${d.night ? 'checked' : ''}></label>
       <label class="f">한 일 · 받은 지시<textarea name="memo" placeholder="자판의 마이크 버튼으로 말해도 돼요">${esc(d.memo)}</textarea></label>
       <label class="f">같이 일한 사람 (이름, 연락처)<input type="text" name="mates" value="${esc(d.mates)}" placeholder="나중에 확인해 줄 수 있는 사람"></label>
@@ -523,7 +526,7 @@ function viewMoneys(id) {
   const c = calc(s);
   page({ title: '받은 돈 · 쓴 돈',
     body: `<table>
-      <tr><td>${c.daily ? `인건비 (${c.gongsu}공수 × ${kor(s.dailyRate)})` : '공사 금액'}</td><td class="num">${kor(c.baseLabor)}</td></tr>
+      <tr><td>${c.daily ? `인건비 (${c.gongsu}일치 × ${kor(s.dailyRate)})` : '공사 금액'}</td><td class="num">${kor(c.baseLabor)}</td></tr>
       ${c.nightLabor ? `<tr><td>야간 (${c.nights}일 × ${kor(s.nightRate)})</td><td class="num">${kor(c.nightLabor)}</td></tr>` : ''}
       ${c.spent ? `<tr><td>내가 낸 자재비·경비${c.daily ? '' : ' (공사 금액에 포함)'}</td><td class="num">${kor(c.spent)}</td></tr>` : ''}
       <tr><td>받은 돈</td><td class="num">− ${kor(c.received)}</td></tr>
@@ -742,10 +745,10 @@ const actions = {
     const recs = S.days.filter((d) => d.date === date);
     const sites = S.sites.filter((s) => !s.done || recs.some((d) => d.siteId === s.id));
     if (!sites.length) return toast('먼저 일을 등록해 주세요');
-    sheet(`<h3>${kdate(date)}, 몇 공수 하셨나요?</h3>${sites.map((s) => {
+    sheet(`<h3>${kdate(date)}, 얼마나 일하셨나요?</h3>${sites.map((s) => {
       const rec = recs.find((d) => d.siteId === s.id);
       return `${sites.length > 1 ? `<p style="margin:16px 0 0"><b>${esc(s.name)}</b></p>` : ''}<div class="chips">
-        ${[0.5, 1, 1.5, 2].map((g) => `<button class="chip ${rec && rec.gongsu === g ? 'on' : ''}" data-act="setg" data-site="${s.id}" data-date="${date}" data-g="${g}">${g}</button>`).join('')}
+        ${[0.5, 1, 1.5, 2].map((g) => `<button class="chip ${rec && rec.gongsu === g ? 'on' : ''}" data-act="setg" data-site="${s.id}" data-date="${date}" data-g="${g}">${gName(g)}</button>`).join('')}
         ${rec ? `<button class="chip" data-act="setg" data-site="${s.id}" data-date="${date}" data-g="0">안 함</button>` : ''}</div>
         ${rec ? `<a class="textbtn" href="#/day/${rec.id}">시간 · 메모 · 사진 고치기</a>` : ''}`;
     }).join('')}`);
