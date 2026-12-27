@@ -87,7 +87,7 @@ function pickPhoto(camera) {
 }
 const photoUrls = new Map();
 async function hydratePhotos() {
-  for (const img of document.querySelectorAll('img[data-photo]')) {
+  for (const img of document.querySelectorAll('[data-photo]')) {
     const id = img.dataset.photo;
     if (!photoUrls.has(id)) {
       const blob = await tx('photos', 'readonly', (s) => s.get(id));
@@ -318,7 +318,8 @@ function viewNew(step) {
   if (step === 'name') return page({ title: '어느 현장인가요?', sub: '나중에 알아보기 쉬운 이름이면 돼요.',
     body: form(`<input type="text" name="name" value="${esc(draft.name)}" placeholder="예: 행복동 식당" autofocus required>`) });
   if (step === 'boss') return page({ title: '누가 일을 주셨나요?', sub: '나를 부르고 돈을 주기로 한 사람이에요.',
-    body: form(`<label class="f">이름 (별명 말고 실제 이름)<input type="text" name="bossName" value="${esc(draft.boss.name)}" placeholder="예: 김영수" autofocus required></label>
+    body: form(`${canPickContact() ? '<button type="button" class="btn soft" data-act="contact">연락처에서 고르기</button><p class="dim small center">고르면 이름과 전화번호가 자동으로 들어가요.</p>' : ''}
+      <label class="f">이름 (별명 말고 실제 이름)<input type="text" name="bossName" value="${esc(draft.boss.name)}" placeholder="예: 김영수" autofocus required></label>
       <label class="f">전화번호<input type="tel" name="bossPhone" value="${esc(draft.boss.phone)}" placeholder="010-0000-0000" inputmode="tel"></label>`) });
   if (step === 'pay') return page({ title: '얼마 받기로 하셨나요?',
     body: form(`<div class="chips">${chip('payType', 'daily', '하루 일당', draft.payType)}${chip('payType', 'lump', '공사 전체 금액', draft.payType)}</div>
@@ -420,6 +421,7 @@ function viewSite(id) {
       <a href="#/days/${s.id}"><span>일한 날</span><span class="r">${c.days.length}일</span></a>
       <a href="#/moneys/${s.id}"><span>받은 돈 · 쓴 돈</span><span class="r">${c.money.length}건</span></a>
       <a href="#/evid/${s.id}"><span>증거 사진</span><span class="r">${evidCount}장</span></a>
+      <a href="#/calls/${s.id}"><span>통화 녹음</span><span class="r">${(s.calls || []).length}개</span></a>
       <a href="#/send/${s.id}/agree"><span>돈 약속 확인 문자</span><span class="r">${(s.msgs || []).some((m) => m.type === 'agree') ? '보냄' : '안 보냄'}</span></a>
       <a href="#/info/${s.id}"><span>현장 정보</span><span class="r">${esc(s.boss.name)}</span></a>
     </div>
@@ -507,6 +509,28 @@ function viewEvid(id) {
       ${cta(`<button class="btn" data-act="evid" data-site="${s.id}">캡처 · 사진 고르기</button><button class="btn soft" data-act="evid" data-site="${s.id}" data-cam="1">지금 찍기</button>`)}<div style="height:70px"></div>` });
 }
 
+// ---------- 통화 녹음 ----------
+const canPickContact = () => 'contacts' in navigator && 'ContactsManager' in window;
+// 갤럭시 자동 녹음 파일 이름("통화 이름_260829_165503.m4a")에서 상대 이름과 통화 시각을 읽는다.
+function parseCallName(file) {
+  const m = file.name.match(/^(?:통화\s*|Call recording\s*)?(.*?)_(\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})\.[a-z0-9]+$/i);
+  if (!m) return { who: '', at: new Date(file.lastModified).toISOString() };
+  return { who: m[1].trim(), at: new Date(2000 + +m[2], +m[3] - 1, +m[4], +m[5], +m[6], +m[7]).toISOString() };
+}
+async function sha256(blob) {
+  const buf = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function viewCalls(id) {
+  const s = siteOf(id); if (!s) return swap('#/');
+  const calls = (s.calls || []).slice().sort((a, b) => b.at.localeCompare(a.at));
+  page({ title: `${s.boss.name}님과의\n통화 녹음`, sub: calls.length ? `${calls.length}개 · 최근 통화가 위에 있어요` : '통화 녹음을 넣어 두면 신고할 때 증거로 쓸 수 있어요.',
+    body: `${calls.length ? '' : `<div class="card"><b>넣는 방법</b><p class="dim" style="margin:6px 0 0">아래 버튼을 누르고, 파일 고르는 화면에서 <b>${esc(s.boss.name)}</b>을 검색하세요. 여러 개를 한 번에 골라도 돼요.<br>갤럭시는 통화 설정에서 '통화 자동 녹음'을 켜 두어야 녹음이 남아요.</p></div>`}
+      ${calls.map((c) => `<div class="card white"><div class="between"><b>${kdate(ymd(new Date(c.at)))} ${hm(c.at)}</b><button class="textbtn danger" style="width:auto;padding:0" data-act="delcall" data-site="${s.id}" data-id="${c.id}">빼기</button></div>
+        <p class="dim small" style="margin:2px 0 10px">${esc(c.who || c.name)}</p><audio controls preload="none" data-photo="${c.id}" style="width:100%"></audio></div>`).join('')}
+      ${cta(`<button class="btn" data-act="addcalls" data-site="${s.id}">통화 녹음 넣기</button>`)}` });
+}
+
 function viewQ(id, n) {
   const s = siteOf(id); const x = QUESTIONS[Number(n)];
   if (!s || !x) return swap(`#/site/${id}`);
@@ -553,7 +577,7 @@ function viewSettings() {
       <button class="btn" type="submit" style="margin-top:20px">저장</button>
     </form>
     <h2>기록 보관</h2>
-    <p class="dim">기록은 이 휴대전화 안에만 있어요. 휴대전화를 바꾸면 사라지니 가끔 파일로 받아 가족에게 보내 두세요.</p>
+    <p class="dim">기록은 이 휴대전화 안에만 있어요. 휴대전화를 바꾸면 사라지니 가끔 파일로 받아 가족에게 보내 두세요. 통화 녹음은 용량이 커서 이 파일에 들어가지 않아요. 녹음 원본은 휴대전화에 그대로 두세요.</p>
     <button class="btn soft" data-act="backup">전체 기록 파일로 받기</button>
     <button class="btn gray" data-act="restore">받아 둔 파일에서 되살리기</button>` });
 }
@@ -625,6 +649,9 @@ function viewReport(id) {
     <h2>6. 증거 목록</h2>
     ${evidence.length ? `<table><tr><th>번호</th><th>자료</th><th>일시</th><th>비고</th></tr>
       ${evidence.map((e) => `<tr>${e.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table>` : '<p>앱에 저장된 증거가 없습니다.</p>'}
+    ${(s.calls || []).length ? `<p class="small"><b>통화 녹음 ${s.calls.length}개</b> (원본 파일을 함께 제출. 아래 값은 파일이 바뀌지 않았음을 확인하는 SHA-256 값)</p>
+      <div class="scroll"><table><tr><th>통화 일시</th><th>파일 이름</th><th>SHA-256</th></tr>
+      ${s.calls.slice().sort((a, b) => a.at.localeCompare(b.at)).map((c) => `<tr><td>${kstamp(c.at)}</td><td>${esc(c.name)}</td><td style="font-size:0.7em;word-break:break-all">${c.sha}</td></tr>`).join('')}</table></div>` : ''}
     <p class="small">따로 준비할 자료: 은행 입금 내역, 통화 녹음 원본 파일, 문자·카톡 대화 원본, 같이 일한 사람의 사실확인서.</p>
     ${photoGrid([...(s.evid || []).map((p) => ({ id: p.id, caption: `${p.caption || ''} ${kstamp(p.at)}` })), ...dayPhotos, ...receipts])}
     <h2>7. 챙겨야 할 기한</h2>
@@ -692,6 +719,45 @@ const actions = {
     S.days = S.days.filter((d) => d !== day); await save();
     swap(`#/days/${day.siteId}`);
   },
+  async contact() {
+    let picked;
+    try { picked = await navigator.contacts.select(['name', 'tel'], { multiple: false }); } catch { return; }
+    const c = picked && picked[0]; if (!c) return;
+    $('input[name=bossName]').value = (c.name && c.name[0]) || '';
+    $('input[name=bossPhone]').value = (c.tel && c.tel[0]) || '';
+    toast('연락처에서 가져왔어요. 이름이 별명이면 실제 이름으로 고쳐 주세요');
+  },
+  async addcalls(el) {
+    const site = siteOf(el.dataset.site);
+    const files = await new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = 'audio/*,.m4a,.amr,.3gp,.mp3,.wav'; input.multiple = true; input.hidden = true;
+      document.body.append(input);
+      const done = (v) => { input.remove(); resolve(v); };
+      input.onchange = () => done([...input.files]);
+      input.addEventListener('cancel', () => done([]));
+      input.click();
+    });
+    if (!files.length) return;
+    toast('녹음을 넣는 중이에요');
+    let added = 0;
+    for (const file of files) {
+      const sha = await sha256(file);
+      if ((site.calls ||= []).some((c) => c.sha === sha)) continue;
+      const id = uid();
+      await tx('photos', 'readwrite', (st) => st.put(file, id));
+      site.calls.push({ id, name: file.name, size: file.size, sha, ...parseCallName(file) });
+      added++;
+    }
+    await save(); toast(added ? `${added}개 넣었어요` : '이미 들어 있는 녹음이에요'); route();
+  },
+  async delcall(el) {
+    if (!confirm('이 녹음을 앱에서 뺄까요? 휴대전화의 원본 파일은 그대로 있어요.')) return;
+    const site = siteOf(el.dataset.site);
+    site.calls = site.calls.filter((c) => c.id !== el.dataset.id);
+    await tx('photos', 'readwrite', (st) => st.delete(el.dataset.id));
+    await save(); route();
+  },
   async evid(el) {
     const site = siteOf(el.dataset.site);
     const file = await pickPhoto(!!el.dataset.cam);
@@ -751,6 +817,7 @@ const actions = {
   async backup() {
     toast('파일을 만드는 중이에요');
     const photos = {};
+    const audioIds = new Set(S.sites.flatMap((x) => (x.calls || []).map((c) => c.id)));
     const db = await dbp;
     await new Promise((res, rej) => {
       const rq = db.transaction('photos').objectStore('photos').openCursor();
@@ -759,6 +826,7 @@ const actions = {
         const cur = rq.result;
         if (!cur) return Promise.all(pending).then(res, rej);
         const key = cur.key; const blob = cur.value;
+        if (audioIds.has(key)) return cur.continue();
         pending.push(new Promise((r) => { const fr = new FileReader(); fr.onload = () => { photos[key] = fr.result; r(); }; fr.readAsDataURL(blob); }));
         cur.continue();
       };
@@ -901,7 +969,7 @@ function route() {
     new: () => viewNew(b), send: () => viewSend(b, c, d, e), in: () => viewIn(b), out: () => viewOut(b), done: () => viewDone(b),
     site: () => viewSite(b), days: () => viewDays(b), addday: () => viewAddDay(b), day: () => viewDay(b),
     moneys: () => viewMoneys(b), money: () => (b === 'edit' ? viewMoney(null, null, c) : viewMoney(c, d)),
-    evid: () => viewEvid(b), q: () => viewQ(b, c), info: () => viewInfo(b), report: () => viewReport(b), settings: viewSettings,
+    evid: () => viewEvid(b), calls: () => viewCalls(b), q: () => viewQ(b, c), info: () => viewInfo(b), report: () => viewReport(b), settings: viewSettings,
   };
   (views[a] || viewHome)();
   document.querySelectorAll('[data-man],[data-won]').forEach((el) => el.value && el.dispatchEvent(new Event('input', { bubbles: true })));
